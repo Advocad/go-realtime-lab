@@ -1,67 +1,70 @@
-# Go Real-time Lab
+# Go Real-Time Lab
 
-Практический маршрут по Go через мини-сервис управления комнатами для
-видеоконференций. Каждая часть добавляет настоящую возможность, а не
-изолированную учебную тему.
+A hands-on Go learning path built around a small video-conferencing room
+management service. Each sprint adds a real product capability rather than
+covering an isolated programming topic.
 
-## Как учимся
+## How We Learn
 
-1. Берём маленькую продуктовую задачу.
-2. Сначала формулируем поведение и пишем/читаем тесты.
-3. Ты реализуешь решение; я даю ревью, вопросы и подсказки по запросу.
-4. После решения фиксируем один-два Go-идиома и переходим к следующему шагу.
+1. Start with a small product requirement.
+2. Define the expected behavior and write or review the tests first.
+3. You implement the solution; I provide a review, questions, and hints when
+   requested.
+4. After completing the task, we capture one or two Go idioms and move on to
+   the next step.
 
-Не нужно пытаться выучить всё заранее. Цель — собрать работающий сервис и
-уметь объяснить технические решения.
+There is no need to learn everything upfront. The goal is to build a working
+service and be able to explain the technical decisions behind it.
 
-## Маршрут
+## Roadmap
 
-| Спринт | Продуктовый результат                       | Новые темы                                                            |
-| ------ | ------------------------------------------- | --------------------------------------------------------------------- |
-| 1      | In-memory registry комнат                   | packages, maps, constructors, typed errors, unit tests                |
-| 2      | REST API для комнат и участников            | `net/http`, JSON, request validation, status codes                    |
-| 3      | Безопасная работа с параллельными запросами | goroutines, mutexes, race detector, `context`                         |
-| 4      | События комнаты и уведомления               | channels, fan-out, cancellation, backpressure                         |
-| 5      | Хранение данных                             | PostgreSQL, migrations, `database/sql`, transactions                  |
-| 6      | Production-ready service                    | configuration, structured logging, metrics, Docker, graceful shutdown |
-| 7      | Интеграционный мини-проект                  | REST/gRPC, Redis or NATS, tracing, load testing                       |
+| Sprint | Product outcome                     | New topics                                                            |
+| ------ | ----------------------------------- | --------------------------------------------------------------------- |
+| 1      | In-memory room registry             | Packages, maps, constructors, typed errors, unit tests                |
+| 2      | REST API for rooms and participants | `net/http`, JSON, request validation, status codes                    |
+| 3      | Safe concurrent request handling    | Goroutines, mutexes, race detector, `context`                         |
+| 4      | Room events and notifications       | Channels, fan-out, cancellation, backpressure                        |
+| 5      | Data persistence                    | PostgreSQL, migrations, `database/sql`, transactions                  |
+| 6      | Production-ready service            | Configuration, structured logging, metrics, Docker, graceful shutdown |
+| 7      | Integration mini-project            | REST/gRPC, Redis or NATS, tracing, load testing                       |
 
-## Пройдено: Спринт 1
+## Completed: Sprint 1
 
-RoomRegistry реализован в internal/rooms/room.go и покрыт unit-тестами.
+`RoomRegistry` is implemented in `internal/rooms/room.go` and covered by unit
+tests.
 
-## Сейчас: Спринт 2
+## Current: Sprint 2
 
-Добавь HTTP API поверх RoomRegistry, используя net/http и encoding/json.
+Add an HTTP API on top of `RoomRegistry` using `net/http` and `encoding/json`.
 
-### Контракт API
+### API Contract
 
-Метод и путь Тело запроса Успешный ответ
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-POST /rooms {"id":"daily-sync","owner_id":"alex"} 201 Created и JSON комнаты
-─────────────────────────────── ─────────────────────────────────────── ───────────────────────────────────
-GET /rooms/{id} — 200 OK и JSON комнаты
-─────────────────────────────── ─────────────────────────────────────── ───────────────────────────────────
-POST /rooms/{id}/participants {"participant_id":"maria"} 200 OK и JSON обновлённой комнаты
+| Method and path                 | Request body                             | Successful response                      |
+| ------------------------------- | ---------------------------------------- | ---------------------------------------- |
+| `POST /rooms`                   | `{"id":"daily-sync","owner_id":"alex"}` | `201 Created` with the room JSON          |
+| `GET /rooms/{id}`               | —                                        | `200 OK` with the room JSON               |
+| `POST /rooms/{id}/participants` | `{"participant_id":"maria"}`          | `200 OK` with the updated room JSON       |
 
-JSON комнаты:
+Room JSON:
 
+```json
 {
-"id": "daily-sync",
-"owner_id": "alex",
-"participants": ["alex", "maria"]
+  "id": "daily-sync",
+  "owner_id": "alex",
+  "participants": ["alex", "maria"]
 }
+```
 
-### Правила HTTP-слоя
+### HTTP Layer Rules
 
-- Некорректный JSON — `400 Bad Request`.
-- Ошибки валидации, дубликаты и заполненная комната — `400 Bad Request`.
-- Несуществующая комната — `404 Not Found`.
-- Неизвестный маршрут или метод — `404 Not Found`.
-- Создай пакет `internal/httpapi`.
-- Начни с теста и обработчика `POST /rooms`.
+- Malformed JSON returns `400 Bad Request`.
+- Validation errors, duplicates, and full rooms return `400 Bad Request`.
+- A room that does not exist returns `404 Not Found`.
+- Unknown routes or methods return `404 Not Found`.
+- Create the `internal/httpapi` package.
+- Start with a test and handler for `POST /rooms`.
 
-Проверка:
+Run the tests with:
 
 ```bash
 go test ./...

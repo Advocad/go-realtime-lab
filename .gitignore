@@ -16,4 +16,5 @@ coverage.*
 # Editor and OS files
 .idea/
 .vscode/
+.serena/
 .DS_Store
