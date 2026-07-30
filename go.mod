@@ -1,3 +1,3 @@
-module github.com/asgarifullin/go-realtime-lab
+module github.com/Advocad/go-realtime-lab
 
 go 1.24
