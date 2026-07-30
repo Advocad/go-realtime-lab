@@ -60,7 +60,8 @@ Room JSON:
 - Malformed JSON returns `400 Bad Request`.
 - Validation errors, duplicates, and full rooms return `400 Bad Request`.
 - A room that does not exist returns `404 Not Found`.
-- Unknown routes or methods return `404 Not Found`.
+- Unknown routes return `404 Not Found`.
+- Unsupported methods return `405 Method Not Allowed`.
 - Create the `internal/httpapi` package.
 - Start with a test and handler for `POST /rooms`.
 

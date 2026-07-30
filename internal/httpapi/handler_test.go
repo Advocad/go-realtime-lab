@@ -127,23 +127,6 @@ func TestUnknownRouteReturnsNotFound(t *testing.T) {
 	}
 }
 
-func TestUnknownMethodReturnsNotFound(t *testing.T) {
-	registry := rooms.NewRoomRegistry()
-	handler := NewHandler(registry)
-
-	req := httptest.NewRequest(http.MethodGet, "/rooms", nil)
-
-	req.Header.Set("Content-Type", "application/json")
-
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
-	}
-}
-
 func TestCreateRoomValidation(t *testing.T) {
 	tests := []struct {
 		name string
@@ -215,5 +198,62 @@ func TestCreateRoomRejectsDuplicate(t *testing.T) {
 
 	if room.OwnerID != "alex" {
 		t.Fatalf("OwnerID = %q, want alex", room.OwnerID)
+	}
+}
+
+func TestGetRoom(t *testing.T) {
+	var got struct {
+		ID           string   `json:"id"`
+		OwnerID      string   `json:"owner_id"`
+		Participants []string `json:"participants"`
+	}
+	registry := rooms.NewRoomRegistry()
+	handler := NewHandler(registry)
+
+	if err := registry.Create("daily-sync", "alex"); err != nil {
+		t.Fatalf("setup Create() error = %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/rooms/daily-sync", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	err := json.NewDecoder(rec.Body).Decode(&got)
+
+	if err != nil {
+		t.Fatalf("rec body error = %v", err)
+	}
+
+	if got.ID != "daily-sync" {
+		t.Errorf("response ID = %q, want daily-sync", got.ID)
+	}
+
+	if got.OwnerID != "alex" {
+		t.Errorf("response OwnerID = %q, want alex", got.OwnerID)
+	}
+
+	if len(got.Participants) != 1 || got.Participants[0] != "alex" {
+		t.Errorf("response Participants = %v, want [alex]", got.Participants)
+	}
+}
+
+func TestUnsupportedMethodReturnsMethodNotAllowed(t *testing.T) {
+	registry := rooms.NewRoomRegistry()
+	handler := NewHandler(registry)
+	req := httptest.NewRequest(http.MethodDelete, "/rooms/daily-sync", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf(
+			"status = %d, want %d",
+			rec.Code,
+			http.StatusMethodNotAllowed,
+		)
 	}
 }

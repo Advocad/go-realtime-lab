@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/Advocad/go-realtime-lab/internal/rooms"
@@ -18,47 +19,87 @@ type roomResponse struct {
 	Participants []string `json:"participants"`
 }
 
+type handler struct {
+	registry *rooms.RoomRegistry
+}
+
+func (h *handler) createRoom(w http.ResponseWriter, r *http.Request) {
+	var request createRoomRequest
+
+	err := json.NewDecoder(r.Body).Decode(&request)
+
+	if err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	err = h.registry.Create(request.ID, request.OwnerID)
+
+	if err != nil {
+		http.Error(w, "Create room error", http.StatusBadRequest)
+		return
+	}
+
+	room, err := h.registry.Get(request.ID)
+
+	if err != nil {
+		http.Error(w, "failed to get room", http.StatusInternalServerError)
+		return
+
+	}
+
+	response := roomResponse{
+		ID:           room.ID,
+		OwnerID:      room.OwnerID,
+		Participants: room.Participants(),
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		return
+	}
+}
+
+func (h *handler) getRoom(w http.ResponseWriter, r *http.Request) {
+	roomID := r.PathValue("id")
+
+	room, err := h.registry.Get(roomID)
+
+	if errors.Is(err, rooms.ErrRoomNotFound) {
+		http.Error(w, "room not found", http.StatusNotFound)
+		return
+	}
+
+	if err != nil {
+		http.Error(w, "failed to get room", http.StatusInternalServerError)
+		return
+	}
+
+	response := roomResponse{
+		ID:           room.ID,
+		OwnerID:      room.OwnerID,
+		Participants: room.Participants(),
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		return
+	}
+
+}
+
 func NewHandler(registry *rooms.RoomRegistry) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/rooms" {
-			http.NotFound(w, r)
-			return
-		}
-		var request createRoomRequest
+	h := &handler{
+		registry: registry,
+	}
 
-		err := json.NewDecoder(r.Body).Decode(&request)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /rooms", h.createRoom)
+	mux.HandleFunc("GET /rooms/{id}", h.getRoom)
 
-		if err != nil {
-			http.Error(w, "invalid JSON", http.StatusBadRequest)
-			return
-		}
-
-		err = registry.Create(request.ID, request.OwnerID)
-
-		if err != nil {
-			http.Error(w, "Create room error", http.StatusBadRequest)
-			return
-		}
-
-		room, err := registry.Get(request.ID)
-
-		if err != nil {
-			http.Error(w, "failed to get room", http.StatusInternalServerError)
-			return
-
-		}
-
-		response := roomResponse{
-			ID:           room.ID,
-			OwnerID:      room.OwnerID,
-			Participants: room.Participants(),
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
-
-		if err := json.NewEncoder(w).Encode(response); err != nil {
-			return
-		}
-	})
+	return mux
 }
