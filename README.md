@@ -23,7 +23,7 @@ service and be able to explain the technical decisions behind it.
 | 1      | In-memory room registry             | Packages, maps, constructors, typed errors, unit tests                |
 | 2      | REST API for rooms and participants | `net/http`, JSON, request validation, status codes                    |
 | 3      | Safe concurrent request handling    | Goroutines, mutexes, race detector, `context`                         |
-| 4      | Room events and notifications       | Channels, fan-out, cancellation, backpressure                        |
+| 4      | Room events and notifications       | Channels, fan-out, cancellation, backpressure                         |
 | 5      | Data persistence                    | PostgreSQL, migrations, `database/sql`, transactions                  |
 | 6      | Production-ready service            | Configuration, structured logging, metrics, Docker, graceful shutdown |
 | 7      | Integration mini-project            | REST/gRPC, Redis or NATS, tracing, load testing                       |
@@ -39,11 +39,11 @@ Add an HTTP API on top of `RoomRegistry` using `net/http` and `encoding/json`.
 
 ### API Contract
 
-| Method and path                 | Request body                             | Successful response                      |
-| ------------------------------- | ---------------------------------------- | ---------------------------------------- |
-| `POST /rooms`                   | `{"id":"daily-sync","owner_id":"alex"}` | `201 Created` with the room JSON          |
-| `GET /rooms/{id}`               | —                                        | `200 OK` with the room JSON               |
-| `POST /rooms/{id}/participants` | `{"participant_id":"maria"}`          | `200 OK` with the updated room JSON       |
+| Method and path                 | Request body                            | Successful response                 |
+| ------------------------------- | --------------------------------------- | ----------------------------------- |
+| `POST /rooms`                   | `{"id":"daily-sync","owner_id":"alex"}` | `201 Created` with the room JSON    |
+| `GET /rooms/{id}`               | —                                       | `200 OK` with the room JSON         |
+| `POST /rooms/{id}/participants` | `{"participant_id":"maria"}`            | `200 OK` with the updated room JSON |
 
 Room JSON:
 

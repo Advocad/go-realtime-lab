@@ -27,6 +27,25 @@ type addParticipantRequest struct {
 	ParticipantID string `json:"participant_id"`
 }
 
+func newRoomResponse(room rooms.Room) roomResponse {
+	return roomResponse{
+		ID:           room.ID,
+		OwnerID:      room.OwnerID,
+		Participants: room.Participants(),
+	}
+}
+
+func writeJSON(
+	w http.ResponseWriter,
+	status int,
+	value any,
+) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+
+	return json.NewEncoder(w).Encode(value)
+}
+
 func (h *handler) createRoom(w http.ResponseWriter, r *http.Request) {
 	var request createRoomRequest
 
@@ -52,16 +71,9 @@ func (h *handler) createRoom(w http.ResponseWriter, r *http.Request) {
 
 	}
 
-	response := roomResponse{
-		ID:           room.ID,
-		OwnerID:      room.OwnerID,
-		Participants: room.Participants(),
-	}
+	response := newRoomResponse(room)
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+	if err := writeJSON(w, http.StatusCreated, response); err != nil {
 		return
 	}
 }
@@ -81,16 +93,9 @@ func (h *handler) getRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := roomResponse{
-		ID:           room.ID,
-		OwnerID:      room.OwnerID,
-		Participants: room.Participants(),
-	}
+	response := newRoomResponse(room)
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
 		return
 	}
 
@@ -131,16 +136,9 @@ func (h *handler) addParticipant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := roomResponse{
-		ID:           room.ID,
-		OwnerID:      room.OwnerID,
-		Participants: room.Participants(),
-	}
+	response := newRoomResponse(room)
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
 		return
 	}
 }
