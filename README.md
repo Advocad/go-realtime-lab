@@ -33,9 +33,24 @@ service and be able to explain the technical decisions behind it.
 `RoomRegistry` is implemented in `internal/rooms/room.go` and covered by unit
 tests.
 
-## Current: Sprint 2
+## Completed: Sprint 2
 
-Add an HTTP API on top of `RoomRegistry` using `net/http` and `encoding/json`.
+The room registry is available through an HTTP API built with `net/http` and
+`encoding/json`. It supports creating rooms, retrieving rooms, and adding
+participants.
+
+## Current: Sprint 3
+
+Make the service safe under concurrent requests and propagate request
+cancellation through the application using `context.Context`.
+
+### Sprint Goals
+
+- Protect shared room state with `sync.RWMutex`.
+- Keep lock scope small and avoid exposing mutable internal state.
+- Pass `context.Context` from HTTP handlers to room operations.
+- Add concurrent tests for room creation, lookup, and participant updates.
+- Verify the implementation with the race detector.
 
 ### API Contract
 
@@ -55,18 +70,16 @@ Room JSON:
 }
 ```
 
-### HTTP Layer Rules
+### Definition of Done
 
-- Malformed JSON returns `400 Bad Request`.
-- Validation errors, duplicates, and full rooms return `400 Bad Request`.
-- A room that does not exist returns `404 Not Found`.
-- Unknown routes return `404 Not Found`.
-- Unsupported methods return `405 Method Not Allowed`.
-- Create the `internal/httpapi` package.
-- Start with a test and handler for `POST /rooms`.
+- Existing HTTP behavior and status codes remain unchanged.
+- Concurrent access does not corrupt rooms or participant lists.
+- Callers cannot mutate registry state without using registry methods.
+- Request cancellation is available to operations that need it.
+- All tests pass with the race detector enabled.
 
 Run the tests with:
 
 ```bash
-go test ./...
+go test -race ./...
 ```
