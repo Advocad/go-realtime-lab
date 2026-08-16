@@ -73,6 +73,19 @@ fmt.Println(ctx.Err()) // context canceled</pre>
     </form>
   </section>
 
+  <section>
+    <h2>5. Best Practices</h2>
+    <div class="card"><ul>
+      <li><strong>Передавай context первым аргументом:</strong> <code>func Do(ctx context.Context, ...)</code>.</li>
+      <li><strong>Не храни context в структуре.</strong> Он относится к конкретной операции, а не ко всему сервису.</li>
+      <li><strong>Не передавай nil.</strong> Если context пока не определён, используй <code>context.TODO()</code>.</li>
+      <li><strong>Вызывай <code>cancel</code>.</strong> Обычно сразу регистрируй <code>defer cancel()</code> после успешного создания.</li>
+      <li><strong>Передавай входящий context дальше.</strong> В HTTP-коде начинай с <code>r.Context()</code>, не заменяй его на Background.</li>
+      <li><strong>Не используй Values для обычных параметров.</strong> Они подходят для request-scoped metadata вроде trace ID.</li>
+      <li><strong>Проверяй причину завершения.</strong> Различай <code>context.Canceled</code> и <code>context.DeadlineExceeded</code>.</li>
+    </ul></div>
+  </section>
+
   <p class="muted">Следом: красный тест отменённого создания комнаты, затем передача <code>r.Context()</code> из HTTP-слоя.</p>
   <script>
     let cancelled = false;
