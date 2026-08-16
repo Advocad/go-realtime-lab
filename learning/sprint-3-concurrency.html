@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sprint 3 — конкурентность в Go</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07111f;
+      --panel: #0d1b2e;
+      --panel-2: #12243a;
+      --text: #e9f2ff;
+      --muted: #9db0c8;
+      --accent: #48d7b0;
+      --accent-2: #75a7ff;
+      --danger: #ff7b8b;
+      --warning: #ffc568;
+      --border: #263b55;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font: 16px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 15% 0%, #163258 0, transparent 32rem),
+        radial-gradient(circle at 90% 20%, #0b493f 0, transparent 30rem),
+        var(--bg);
+    }
+
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    code { color: #b9d4ff; }
+    a { color: var(--accent); }
+
+    .layout { display: grid; grid-template-columns: 240px minmax(0, 850px); gap: 42px; max-width: 1160px; margin: auto; padding: 40px 24px 80px; }
+    nav { position: sticky; top: 24px; align-self: start; padding: 18px; border: 1px solid var(--border); border-radius: 18px; background: #0a1728dd; backdrop-filter: blur(12px); }
+    nav strong { display: block; margin-bottom: 12px; color: var(--accent); }
+    nav a { display: block; padding: 7px 8px; color: var(--muted); text-decoration: none; border-radius: 8px; }
+    nav a:hover { color: var(--text); background: var(--panel-2); }
+    main { min-width: 0; }
+    h1 { font-size: clamp(2.2rem, 6vw, 4.5rem); line-height: 1.03; letter-spacing: -.05em; margin: 20px 0; }
+    h2 { margin-top: 70px; font-size: 2rem; letter-spacing: -.025em; }
+    h3 { margin-top: 0; }
+    .eyebrow { color: var(--accent); font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    .lead { max-width: 720px; color: #c1d2e7; font-size: 1.18rem; }
+    .card { margin: 22px 0; padding: 24px; border: 1px solid var(--border); border-radius: 18px; background: linear-gradient(145deg, #102139e8, #0b1729e8); box-shadow: 0 18px 50px #0004; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    .mini { padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel-2); }
+    pre { overflow-x: auto; padding: 18px; border-radius: 12px; background: #050c16; border: 1px solid #1a2e47; color: #dcecff; }
+    .callout { border-left: 4px solid var(--warning); padding: 12px 16px; background: #ffc56812; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+    .btn { border: 1px solid var(--border); border-radius: 10px; padding: 10px 15px; color: var(--text); background: var(--panel-2); }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { color: #052019; background: var(--accent); border-color: var(--accent); font-weight: 750; }
+    .timeline { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .lane { min-height: 185px; padding: 16px; border-radius: 14px; background: #081321; border: 1px solid var(--border); }
+    .event { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); animation: enter .25s ease-out; }
+    .event.write { border-left: 3px solid var(--danger); }
+    .event.read { border-left: 3px solid var(--accent-2); }
+    .buffer { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; margin: 18px 0; }
+    .slot { min-height: 54px; display: grid; place-items: center; border: 1px dashed #48617d; border-radius: 9px; color: var(--muted); background: #07111f; }
+    .slot.full { border-style: solid; border-color: var(--accent-2); color: var(--text); background: #19345a; }
+    @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+    .status { min-height: 30px; color: var(--muted); }
+    .status.good { color: var(--accent); }
+    .status.bad { color: var(--danger); }
+    .quiz label { display: block; margin: 9px 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: #0a1727; }
+    .quiz input { margin-right: 9px; }
+    .checklist label { display: flex; gap: 10px; align-items: start; margin: 10px 0; }
+    .progress { height: 10px; overflow: hidden; border-radius: 99px; background: #050c16; }
+    .progress > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .25s; }
+    .bug { color: var(--danger); }
+    footer { margin-top: 70px; color: var(--muted); }
+
+    @media (max-width: 800px) {
+      .layout { display: block; padding-top: 18px; }
+      nav { position: static; margin-bottom: 42px; }
+      .grid, .timeline { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <nav aria-label="Навигация по уроку">
+      <strong>SPRINT 3 / УРОК 1</strong>
+      <a href="#model">Модель конкурентности</a>
+      <a href="#waitgroup">WaitGroup</a>
+      <a href="#channel">Канал ошибок</a>
+      <a href="#buffer">Буфер и блокировка</a>
+      <a href="#broadcast">Широковещательный сигнал</a>
+      <a href="#pitfalls">Типичные ловушки</a>
+      <a href="#race">Симулятор гонки</a>
+      <a href="#review">Разбор твоего теста</a>
+      <a href="#quiz">Мини-тест</a>
+      <a href="#task">Практика</a>
+    </nav>
+
+    <main>
+      <header>
+        <div class="eyebrow">Go Real-Time Lab</div>
+        <h1>Goroutine без магии</h1>
+        <p class="lead">Интерактивный урок о том, как запустить конкурентную работу, дождаться её завершения, собрать ошибки и увидеть data race.</p>
+      </header>
+
+      <section id="model">
+        <h2>1. Конкурентность — это пересечение во времени</h2>
+        <div class="grid">
+          <div class="mini"><h3>Обычный вызов</h3><pre>addParticipant()
+getRoom()</pre><p>Следующая операция начинается после завершения предыдущей.</p></div>
+          <div class="mini"><h3>Goroutine</h3><pre>go addParticipant()
+getRoom()</pre><p>Порядок завершения больше не гарантирован.</p></div>
+        </div>
+        <div class="card">
+          <strong>Мысленная модель</strong>
+          <p>Ключевое слово <code>go</code> планирует выполнение функции и сразу возвращает управление вызывающему коду. Поэтому тест обязан явно дождаться результата.</p>
+        </div>
+      </section>
+
+      <section id="waitgroup">
+        <h2>2. WaitGroup — счётчик незавершённых задач</h2>
+        <div class="card">
+<pre>var wg sync.WaitGroup
+
+for i := range 7 {
+    wg.Add(1)        // +1 до запуска
+
+    go func() {
+        defer wg.Done() // -1 при выходе
+        doWork()
+    }()
+}
+
+wg.Wait() // только после запуска всех задач</pre>
+          <div class="callout"><code>Wait()</code> внутри цикла превращает программу почти в последовательную: запустили одну goroutine → дождались её → перешли к следующей.</div>
+        </div>
+      </section>
+
+      <section id="channel">
+        <h2>3. Канал ошибок — безопасная доставка результата</h2>
+        <div class="card">
+<pre>errorsCh := make(chan error, 7)
+
+if err := registry.AddParticipant(roomID, participantID); err != nil {
+    errorsCh &lt;- err
+}
+
+// После wg.Wait():
+close(errorsCh)
+for err := range errorsCh {
+    t.Errorf("AddParticipant() error = %v", err)
+}</pre>
+          <p>Запись в канал обозначается <code>channel &lt;- value</code>. Буфер на 7 значений важен: goroutine смогут отправить ошибки, даже если основная goroutine начнёт читать канал только после <code>Wait()</code>.</p>
+          <p>Канал не «открывают»: его создают через <code>make</code>, после чего он сразу готов к передаче данных. <code>close</code> не удаляет канал, а сообщает получателям: новых значений больше не будет.</p>
+        </div>
+      </section>
+
+      <section id="buffer">
+        <h2>4. Буфер не обязан быть и не растёт сам</h2>
+        <div class="grid">
+          <div class="mini">
+            <h3>Без буфера</h3>
+            <pre>ch := make(chan Job)</pre>
+            <p>Отправитель ждёт готового получателя. Это передача «из рук в руки» и одновременно точка синхронизации.</p>
+          </div>
+          <div class="mini">
+            <h3>С буфером</h3>
+            <pre>ch := make(chan Job, 7)</pre>
+            <p>До семи значений могут ожидать обработки. Ёмкость остаётся равной 7 всё время жизни канала.</p>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Попробуй заполнить канал ёмкостью 7</h3>
+          <div class="buffer" id="buffer-slots" aria-label="Буфер канала"></div>
+          <p><code>len(ch) = <span id="buffer-length">0</span></code>, <code>cap(ch) = 7</code></p>
+          <div class="controls">
+            <button class="btn primary" id="send-value">Отправить значение</button>
+            <button class="btn" id="receive-value">Получить значение</button>
+            <button class="btn" id="reset-buffer">Очистить симулятор</button>
+          </div>
+          <div class="status" id="buffer-message" aria-live="polite">Канал пуст: чтение сейчас заблокировалось бы.</div>
+          <p>Восьмая отправка не расширит буфер и не потеряет значение: отправляющая goroutine остановится, пока получатель не освободит место. Это называется <em>backpressure</em>.</p>
+        </div>
+      </section>
+
+      <section id="broadcast">
+        <h2>5. Один <code>close</code> — сигнал для всех</h2>
+        <div class="card">
+          <p>Обычная отправка одного значения разблокирует одного получателя:</p>
+<pre>signal &lt;- struct{}{} // один сигнал → один получатель</pre>
+          <p>Закрытие канала разблокирует всех текущих и будущих получателей:</p>
+<pre>start := make(chan struct{})
+
+go func() {
+    &lt;-start
+    doWork()
+}()
+
+close(start) // широковещательный сигнал</pre>
+          <div class="callout">Закрытый канал нельзя открыть снова. Поэтому такой сигнал подходит только для одноразового события.</div>
+        </div>
+
+        <div class="card">
+          <h3>Разбуди всех работников</h3>
+          <div class="grid" id="workers" aria-live="polite">
+            <div class="mini">Worker 1: <strong>ждёт</strong></div>
+            <div class="mini">Worker 2: <strong>ждёт</strong></div>
+            <div class="mini">Worker 3: <strong>ждёт</strong></div>
+            <div class="mini">Worker 4: <strong>ждёт</strong></div>
+          </div>
+          <div class="controls">
+            <button class="btn primary" id="broadcast-close">close(start)</button>
+            <button class="btn" id="broadcast-reset">Новый канал</button>
+          </div>
+          <div class="status" id="broadcast-message">Четыре goroutine ожидают <code>&lt;-start</code>.</div>
+        </div>
+
+        <div class="grid">
+          <div class="mini"><h3>Одновременный старт</h3><p>Конкурентные и нагрузочные тесты, запуск группы работников после подготовки.</p></div>
+          <div class="mini"><h3>Остановка</h3><p>Все фоновые goroutine получают сигнал завершиться.</p></div>
+          <div class="mini"><h3>Готовность</h3><p>HTTP-сервер и сборщик метрик ждут загрузки конфигурации или подключения к БД.</p></div>
+          <div class="mini"><h3>Отмена ожидания</h3><p><code>select</code> позволяет выбрать между новой работой и сигналом остановки.</p></div>
+        </div>
+
+        <div class="card">
+<pre>select {
+case job := &lt;-jobs:
+    process(job)
+case &lt;-stop:
+    return
+}</pre>
+          <p>Для отмены операций в прикладном Go обычно используют <code>context.Context</code>. Его канал <code>ctx.Done()</code> закрывается после вызова <code>cancel()</code>, распространяя отмену по дереву вызовов.</p>
+          <p>Для повторяющихся команд закрытие не подходит. Используй значения вроде <code>Start</code>, <code>Pause</code> и <code>Resume</code> в обычном канале.</p>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>6. Где чаще всего спотыкаются</h2>
+        <div class="card">
+          <ul>
+            <li><strong>Чтение пустого открытого канала</strong> блокируется до появления значения.</li>
+            <li><strong>Запись в полный канал</strong> блокируется до освобождения места.</li>
+            <li><strong>Запись в закрытый канал</strong> вызывает <code>panic: send on closed channel</code>.</li>
+            <li><strong>Повторный <code>close</code></strong> тоже вызывает panic.</li>
+            <li><strong>Чтение закрытого канала</strong> сначала отдаёт буфер, затем мгновенно возвращает нулевое значение и <code>false</code>: <code>v, ok := &lt;-ch</code>.</li>
+            <li><strong><code>nil</code>-канал</strong> блокирует чтение и запись навсегда; его закрытие вызывает panic.</li>
+            <li><strong>Закрывает обычно отправитель</strong> или координатор, который точно знает, что отправок больше не будет.</li>
+            <li><strong>Канал закрывать необязательно</strong>, если получателю не нужен сигнал окончания, например он читает заранее известное число значений.</li>
+            <li><strong>Забытая goroutine</strong>, которая навсегда ждёт канал, становится утечкой и остаётся жить.</li>
+            <li><strong><code>WaitGroup</code> нельзя копировать</strong> после начала использования; обычно передают указатель.</li>
+            <li><strong><code>Add(1)</code> выполняют до <code>go</code></strong>, иначе <code>Wait</code> может завершиться слишком рано.</li>
+            <li><strong><code>Done</code> удобно ставить через <code>defer</code></strong>, чтобы ранний <code>return</code> не оставил счётчик незавершённым.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="race">
+        <h2>7. Симулятор потерянного обновления</h2>
+        <p>Две goroutine читают один slice, затем каждая строит свою версию. Нажимай «Следующий шаг».</p>
+        <div class="card">
+          <div class="timeline">
+            <div class="lane"><strong>Goroutine A</strong><div id="lane-a"></div></div>
+            <div class="lane"><strong>Goroutine B</strong><div id="lane-b"></div></div>
+          </div>
+          <p>Состояние registry: <code id="state">[owner]</code></p>
+          <div class="controls"><button class="btn primary" id="next-step">Следующий шаг</button><button class="btn" id="reset-race">Сбросить</button></div>
+          <div class="status" id="race-message" aria-live="polite">Обе goroutine готовы.</div>
+        </div>
+      </section>
+
+      <section id="review">
+        <h2>8. Разбор твоего теста</h2>
+        <div class="card">
+          <p>Ты правильно выбрал <code>WaitGroup</code>, буферизированный канал и уникальные ID. Осталось исправить четыре места:</p>
+          <ol>
+            <li><span class="bug"><code>error = ...</code></span> → объявить переменную: <code>err := ...</code>.</li>
+            <li><span class="bug"><code>if error</code></span> → сравнить ошибку: <code>if err != nil</code>.</li>
+            <li><span class="bug"><code>errorsCh = error</code></span> → отправить значение: <code>errorsCh &lt;- err</code>.</li>
+            <li>Вынести <code>wg.Wait()</code> и итоговую проверку за пределы <code>for</code>.</li>
+          </ol>
+          <p>Есть ещё один шаг: после ожидания закрыть канал и проверить собранные ошибки.</p>
+        </div>
+      </section>
+
+      <section id="quiz">
+        <h2>9. Быстрая проверка</h2>
+        <form class="card quiz" id="quiz-form">
+          <h3>Где должен находиться <code>wg.Wait()</code>?</h3>
+          <label><input type="radio" name="q1" value="a"> Внутри каждой goroutine</label>
+          <label><input type="radio" name="q1" value="b"> Внутри цикла после запуска одной goroutine</label>
+          <label><input type="radio" name="q1" value="c"> После цикла, запустившего все goroutine</label>
+
+          <h3>Как отправить ошибку в канал?</h3>
+          <label><input type="radio" name="q2" value="a"> <code>errorsCh = err</code></label>
+          <label><input type="radio" name="q2" value="b"> <code>errorsCh &lt;- err</code></label>
+          <label><input type="radio" name="q2" value="c"> <code>err -&gt; errorsCh</code></label>
+
+          <h3>Почему нужен буфер на 7?</h3>
+          <label><input type="radio" name="q3" value="a"> Чтобы отправители не ждали чтения до завершения <code>Wait()</code></label>
+          <label><input type="radio" name="q3" value="b"> Потому что в Go канал всегда равен числу goroutine</label>
+          <label><input type="radio" name="q3" value="c"> Чтобы автоматически исправить data race</label>
+
+          <h3>Что произойдёт при восьмой отправке в заполненный канал ёмкостью 7?</h3>
+          <label><input type="radio" name="q4" value="a"> Буфер автоматически увеличится</label>
+          <label><input type="radio" name="q4" value="b"> Старейшее значение будет удалено</label>
+          <label><input type="radio" name="q4" value="c"> Отправитель будет ждать свободного места</label>
+
+          <h3>Как одним событием разблокировать всех получателей?</h3>
+          <label><input type="radio" name="q5" value="a"> Один раз отправить <code>struct{}{}</code></label>
+          <label><input type="radio" name="q5" value="b"> Закрыть общий сигнальный канал</label>
+          <label><input type="radio" name="q5" value="c"> Увеличить буфер канала</label>
+
+          <div class="controls"><button class="btn primary" type="submit">Проверить ответы</button></div>
+          <div class="status" id="quiz-result" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <section id="task">
+        <h2>10. Твоя практика</h2>
+        <div class="card checklist">
+          <label><input type="checkbox"> Исправить объявление и проверку <code>err</code></label>
+          <label><input type="checkbox"> Отправить ошибку оператором <code>&lt;-</code></label>
+          <label><input type="checkbox"> Вынести <code>wg.Wait()</code> после цикла</label>
+          <label><input type="checkbox"> Закрыть и прочитать канал ошибок</label>
+          <label><input type="checkbox"> Проверить итог: владелец + 7 участников = 8</label>
+          <label><input type="checkbox"> Выполнить <code>go test -race ./...</code></label>
+          <div class="progress" aria-label="Прогресс"><div id="progress-bar"></div></div>
+          <p class="status" id="progress-label">0 из 6 шагов</p>
+        </div>
+      </section>
+
+      <footer>Материал хранится локально и не требует сервера или подключения к интернету.</footer>
+    </main>
+  </div>
+
+  <script>
+    const bufferCapacity = 7;
+    let bufferedValues = [];
+    let nextValue = 1;
+    const bufferSlots = document.querySelector("#buffer-slots");
+    const bufferMessage = document.querySelector("#buffer-message");
+
+    function renderBuffer() {
+      bufferSlots.replaceChildren();
+      for (let index = 0; index < bufferCapacity; index++) {
+        const slot = document.createElement("div");
+        slot.className = index < bufferedValues.length ? "slot full" : "slot";
+        slot.textContent = index < bufferedValues.length ? bufferedValues[index] : "пусто";
+        bufferSlots.append(slot);
+      }
+      document.querySelector("#buffer-length").textContent = bufferedValues.length;
+    }
+
+    document.querySelector("#send-value").addEventListener("click", () => {
+      if (bufferedValues.length === bufferCapacity) {
+        bufferMessage.textContent = "Буфер заполнен: отправитель заблокирован до чтения.";
+        bufferMessage.className = "status bad";
+        return;
+      }
+      bufferedValues.push(`v${nextValue++}`);
+      bufferMessage.textContent = bufferedValues.length === bufferCapacity ? "Буфер заполнен. Следующая отправка будет ждать." : "Значение помещено в буфер без ожидания получателя.";
+      bufferMessage.className = "status";
+      renderBuffer();
+    });
+
+    document.querySelector("#receive-value").addEventListener("click", () => {
+      if (bufferedValues.length === 0) {
+        bufferMessage.textContent = "Канал пуст: получатель заблокирован до новой отправки.";
+        bufferMessage.className = "status bad";
+        return;
+      }
+      const value = bufferedValues.shift();
+      bufferMessage.textContent = `Получено ${value}; одно место освободилось.`;
+      bufferMessage.className = "status good";
+      renderBuffer();
+    });
+
+    document.querySelector("#reset-buffer").addEventListener("click", () => {
+      bufferedValues = [];
+      nextValue = 1;
+      bufferMessage.textContent = "Канал пуст: чтение сейчас заблокировалось бы.";
+      bufferMessage.className = "status";
+      renderBuffer();
+    });
+    renderBuffer();
+
+    let broadcastClosed = false;
+    const workers = [...document.querySelectorAll("#workers .mini")];
+    const broadcastMessage = document.querySelector("#broadcast-message");
+
+    document.querySelector("#broadcast-close").addEventListener("click", () => {
+      if (broadcastClosed) {
+        broadcastMessage.textContent = "Повторный close вызвал бы panic: close of closed channel.";
+        broadcastMessage.className = "status bad";
+        return;
+      }
+      broadcastClosed = true;
+      workers.forEach((worker, index) => {
+        worker.innerHTML = `Worker ${index + 1}: <strong>работает</strong>`;
+      });
+      broadcastMessage.textContent = "Один close(start) разблокировал все четыре goroutine.";
+      broadcastMessage.className = "status good";
+    });
+
+    document.querySelector("#broadcast-reset").addEventListener("click", () => {
+      broadcastClosed = false;
+      workers.forEach((worker, index) => {
+        worker.innerHTML = `Worker ${index + 1}: <strong>ждёт</strong>`;
+      });
+      broadcastMessage.innerHTML = "Четыре goroutine ожидают <code>&lt;-start</code>.";
+      broadcastMessage.className = "status";
+    });
+
+    const steps = [
+      { lane: "a", type: "read", text: "читает [owner]", state: "[owner]", message: "A получила старое состояние." },
+      { lane: "b", type: "read", text: "читает [owner]", state: "[owner]", message: "B тоже получила то же старое состояние." },
+      { lane: "a", type: "write", text: "пишет [owner, alice]", state: "[owner, alice]", message: "A добавила alice." },
+      { lane: "b", type: "write", text: "пишет [owner, bob]", state: "[owner, bob]", message: "B перезаписала результат A: alice потеряна. Это логическое проявление гонки." }
+    ];
+    let stepIndex = 0;
+    const state = document.querySelector("#state");
+    const message = document.querySelector("#race-message");
+
+    document.querySelector("#next-step").addEventListener("click", () => {
+      if (stepIndex >= steps.length) return;
+      const step = steps[stepIndex++];
+      const event = document.createElement("div");
+      event.className = `event ${step.type}`;
+      event.textContent = step.text;
+      document.querySelector(`#lane-${step.lane}`).append(event);
+      state.textContent = step.state;
+      message.textContent = step.message;
+      message.className = stepIndex === steps.length ? "status bad" : "status";
+    });
+
+    document.querySelector("#reset-race").addEventListener("click", () => {
+      stepIndex = 0;
+      document.querySelector("#lane-a").replaceChildren();
+      document.querySelector("#lane-b").replaceChildren();
+      state.textContent = "[owner]";
+      message.textContent = "Обе goroutine готовы.";
+      message.className = "status";
+    });
+
+    document.querySelector("#quiz-form").addEventListener("submit", event => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget);
+      const score = [["q1", "c"], ["q2", "b"], ["q3", "a"], ["q4", "c"], ["q5", "b"]]
+        .filter(([question, answer]) => data.get(question) === answer).length;
+      const result = document.querySelector("#quiz-result");
+      result.textContent = score === 5 ? "5 из 5 — отлично, можно исправлять тест." : `${score} из 5. Вернись к соответствующему разделу и попробуй ещё раз.`;
+      result.className = score === 5 ? "status good" : "status bad";
+    });
+
+    const checks = [...document.querySelectorAll(".checklist input")];
+    function updateProgress() {
+      const done = checks.filter(item => item.checked).length;
+      document.querySelector("#progress-bar").style.width = `${done / checks.length * 100}%`;
+      document.querySelector("#progress-label").textContent = `${done} из ${checks.length} шагов`;
+    }
+    checks.forEach(check => check.addEventListener("change", updateProgress));
+  </script>
+</body>
+</html>

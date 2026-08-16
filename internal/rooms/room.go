@@ -3,6 +3,7 @@ package rooms
 import (
 	"errors"
 	"slices"
+	"sync"
 )
 
 const MaxParticipants = 8
@@ -29,6 +30,7 @@ func (r Room) Participants() []string {
 }
 
 type RoomRegistry struct {
+	mu    sync.RWMutex
 	rooms map[string]*Room
 }
 
@@ -39,6 +41,9 @@ func NewRoomRegistry() *RoomRegistry {
 }
 
 func (rr *RoomRegistry) Create(roomID, ownerID string) error {
+	rr.mu.Lock()
+	defer rr.mu.Unlock()
+
 	if roomID == "" {
 		return ErrInvalidRoomID
 	}
@@ -59,6 +64,9 @@ func (rr *RoomRegistry) Create(roomID, ownerID string) error {
 }
 
 func (rr *RoomRegistry) AddParticipant(roomID, participantID string) error {
+	rr.mu.Lock()
+	defer rr.mu.Unlock()
+
 	room, exists := rr.rooms[roomID]
 	if !exists {
 		return ErrRoomNotFound
@@ -82,6 +90,9 @@ func (rr *RoomRegistry) AddParticipant(roomID, participantID string) error {
 
 // Get returns a snapshot of a room, not a registry-owned room pointer.
 func (rr *RoomRegistry) Get(roomID string) (Room, error) {
+	rr.mu.RLock()
+	defer rr.mu.RUnlock()
+
 	room, exists := rr.rooms[roomID]
 	if !exists {
 		return Room{}, ErrRoomNotFound

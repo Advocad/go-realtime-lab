@@ -2,6 +2,8 @@ package rooms
 
 import (
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -132,5 +134,160 @@ func TestRoomSnapshotsCannotMutateRegistryState(t *testing.T) {
 	roomAgain, _ := registry.Get("daily-sync")
 	if got := roomAgain.Participants()[0]; got != "alex" {
 		t.Fatalf("registry participant = %q, want alex", got)
+	}
+}
+
+func TestRoomRegistryAddsParticipantsConcurrently(t *testing.T) {
+	registry := NewRoomRegistry()
+
+	if err := registry.Create("daily-sync", "alex"); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	errorsCh := make(chan error, 7)
+
+	var wg sync.WaitGroup
+
+	for i := range 7 {
+		participantID := fmt.Sprintf("participant-%d", i)
+
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			err := registry.AddParticipant("daily-sync", participantID)
+
+			if err != nil {
+				errorsCh <- err
+			}
+		}()
+	}
+
+	wg.Wait()
+
+	close(errorsCh)
+
+	for err := range errorsCh {
+		if err != nil {
+			t.Errorf("AddParticipant() error = %v", err)
+		}
+	}
+
+	room, err := registry.Get("daily-sync")
+	if err != nil {
+		t.Fatalf("Get() err = %v", err)
+	}
+
+	participants := room.Participants()
+
+	if len(participants) != 8 {
+		t.Fatalf("Participants() = %v, want 8", participants)
+	}
+
+}
+
+func TestRoomRegistryCreatesRoomsConcurrently(t *testing.T) {
+	registry := NewRoomRegistry()
+
+	errorsCh := make(chan error, 20)
+
+	var wg sync.WaitGroup
+
+	for i := range 20 {
+		roomID := fmt.Sprintf("room-%d", i)
+
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			if err := registry.Create(roomID, "alex"); err != nil {
+				errorsCh <- err
+			}
+		}()
+
+	}
+
+	wg.Wait()
+
+	close(errorsCh)
+
+	for err := range errorsCh {
+		t.Errorf("Create() error = %v", err)
+	}
+
+	for i := range 20 {
+		roomID := fmt.Sprintf("room-%d", i)
+		_, err := registry.Get(roomID)
+
+		if err != nil {
+			t.Fatalf("Get() err = %v", err)
+		}
+	}
+
+}
+
+func TestRoomRegistryReadsWhileAddingParticipants(t *testing.T) {
+	registry := NewRoomRegistry()
+
+	if err := registry.Create("daily-sync", "alex"); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	start := make(chan struct{})
+	errorsCh := make(chan error, 27)
+
+	var wg sync.WaitGroup
+
+	for i := range 7 {
+		participantID := fmt.Sprintf("participant-%d", i)
+
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+			<-start
+
+			err := registry.AddParticipant("daily-sync", participantID)
+
+			if err != nil {
+				errorsCh <- err
+			}
+		}()
+	}
+
+	for range 20 {
+
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+			<-start
+
+			if _, err := registry.Get("daily-sync"); err != nil {
+				errorsCh <- err
+			}
+
+		}()
+	}
+
+	close(start)
+	wg.Wait()
+	close(errorsCh)
+
+	for err := range errorsCh {
+		t.Errorf("concurrent registry operation error = %v", err)
+	}
+
+	room, err := registry.Get("daily-sync")
+	if err != nil {
+		t.Fatalf("Get() err = %v", err)
+	}
+
+	participants := room.Participants()
+
+	if len(participants) != 8 {
+		t.Fatalf("Participants() = %v, want 8", participants)
 	}
 }
