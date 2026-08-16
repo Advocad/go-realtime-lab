@@ -16,6 +16,13 @@ covering an isolated programming topic.
 There is no need to learn everything upfront. The goal is to build a working
 service and be able to explain the technical decisions behind it.
 
+## Interactive Learning Notes
+
+- [Sprint 1: Room Registry](learning/sprint-1-foundations.html)
+- [Sprint 2: HTTP API](learning/sprint-2-http-api.html)
+- [Sprint 3: Concurrency](learning/sprint-3-concurrency.html)
+- [Sprint 3: Context](learning/sprint-3-context.html)
+
 ## Roadmap
 
 | Sprint | Product outcome                     | New topics                                                            |

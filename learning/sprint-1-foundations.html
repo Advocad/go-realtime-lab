@@ -1,0 +1,36 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sprint 1 — Room Registry</title><link rel="stylesheet" href="lesson.css"></head>
+<body><div class="layout"><nav><strong>SPRINT 1 / FOUNDATIONS</strong><a href="#model">Урок 1 · Модель</a><a href="#map">Урок 2 · Map</a><a href="#constructor">Урок 3 · Конструктор</a><a href="#errors">Урок 4 · Ошибки</a><a href="#snapshot">Урок 5 · Snapshot</a><a href="#tests">Урок 6 · Тесты</a><a href="#cases">Production-кейсы</a><a href="#quiz">Проверка знаний</a><a class="module" href="sprint-2-http-api.html">Sprint 2: HTTP API →</a></nav>
+<main><header><div class="eyebrow">Sprint 1 · In-memory registry</div><h1>Состояние под контролем</h1><p class="lead">Первый спринт строит доменную модель комнаты: где хранится состояние, кто имеет право его менять и как ошибки становятся частью контракта.</p></header>
+<section id="model"><span class="lesson">Урок 1</span><h2>Room и RoomRegistry отвечают за разное</h2><div class="grid"><div class="mini"><h3>Room</h3><p>Снимок одной комнаты: ID, владелец и участники.</p></div><div class="mini"><h3>RoomRegistry</h3><p>Владеет коллекцией комнат и выполняет операции Create, Get и AddParticipant.</p></div></div><p>Правила вроде уникальности комнаты и максимальной вместимости находятся рядом с состоянием, а не размазываются по вызывающему коду.</p></section>
+<section id="map"><span class="lesson">Урок 2</span><h2>Map даёт быстрый поиск по ID</h2><pre>rooms map[string]*Room
+
+room, exists := rooms[roomID]
+if !exists {
+    return ErrRoomNotFound
+}</pre><p>Нулевое значение map можно читать, но запись в него вызывает panic. Поэтому map должна быть инициализирована до первой записи.</p></section>
+<section id="constructor"><span class="lesson">Урок 3</span><h2>Конструктор создаёт пригодный объект</h2><pre>func NewRoomRegistry() *RoomRegistry {
+    return &amp;RoomRegistry{
+        rooms: make(map[string]*Room),
+    }
+}</pre><p>Конструктор закрепляет инвариант: возвращённый registry сразу готов к <code>Create</code>. Вызывающему коду не нужно знать внутреннее устройство.</p></section>
+<section id="errors"><span class="lesson">Урок 4</span><h2>Sentinel errors — машинный контракт</h2><pre>var ErrRoomNotFound = errors.New("room not found")
+
+if errors.Is(err, ErrRoomNotFound) {
+    // Принять решение, не сравнивая текст.
+}</pre><p>Текст ошибки предназначен человеку, идентичность ошибки — программе. Это позволило Sprint 2 перевести доменную ошибку в HTTP 404.</p></section>
+<section id="snapshot"><span class="lesson">Урок 5</span><h2>Не отдавай изменяемое состояние наружу</h2><pre>func (r Room) Participants() []string {
+    return append([]string(nil), r.participants...)
+}</pre><p>Slice содержит указатель на массив. Простое возвращение внутреннего slice позволило бы вызывающему изменить registry без проверок. Копия создаёт snapshot.</p><div class="card demo"><button id="mutate">Попробовать изменить копию</button><p>Внутри registry: <code id="inside">[alex]</code></p><p>Полученная копия: <code id="outside">[alex]</code></p><p class="status" id="copy-message"></p></div></section>
+<section id="tests"><span class="lesson">Урок 6</span><h2>Тест фиксирует поведение</h2><pre>func TestRoomRegistryRejectsDuplicateRoom(t *testing.T) {
+    registry := NewRoomRegistry()
+    _ = registry.Create("daily-sync", "alex")
+
+    err := registry.Create("daily-sync", "maria")
+    if !errors.Is(err, ErrRoomAlreadyExists) { ... }
+}</pre><p>Arrange создаёт состояние, Act выполняет одну операцию, Assert проверяет наблюдаемый результат.</p></section>
+<section id="cases"><h2>Как это ломается в production</h2><div class="card case"><h3>Создали registry литералом — получили panic</h3><div class="flow"><div class="step"><strong>Симптом</strong><br>Первый POST комнаты отвечает 500, процесс может упасть.</div><div class="step"><strong>Причина</strong><br><code>&amp;RoomRegistry{}</code> оставил map равной nil.</div><div class="step"><strong>Защита</strong><br>Конструктор и тест «объект готов после New».</div></div></div><div class="card case"><h3>Клиент изменил внутренний slice</h3><div class="flow"><div class="step"><strong>Симптом</strong><br>Участник появился без AddParticipant и проверок.</div><div class="step"><strong>Причина</strong><br>Геттер вернул общий backing array.</div><div class="step"><strong>Защита</strong><br>Защитная копия при выходе из registry.</div></div></div></section>
+<section id="quiz"><h2>Проверка знаний</h2><form class="card" id="quiz-form"><strong>Почему Participants возвращает копию?</strong><label><input type="radio" name="q" value="a"> Чтобы отсортировать участников</label><label><input type="radio" name="q" value="b"> Чтобы внешний код не менял состояние registry</label><label><input type="radio" name="q" value="c"> Потому что map требует копирования</label><div class="controls"><button type="submit">Проверить</button></div><p class="status" id="result"></p></form></section>
+</main></div><script src="lesson.js"></script><script>
+document.querySelector('#mutate').addEventListener('click',()=>{document.querySelector('#outside').textContent='[hacker]';document.querySelector('#copy-message').textContent='Копия изменилась, registry сохранил [alex].';document.querySelector('#copy-message').className='status good'});
+document.querySelector('#quiz-form').addEventListener('submit',e=>{e.preventDefault();const ok=new FormData(e.currentTarget).get('q')==='b';const el=document.querySelector('#result');el.textContent=ok?'Верно: изменять состояние можно только через методы registry.':'Подумай, кто должен контролировать инварианты комнаты.';el.className=ok?'status good':'status bad'});
+</script></body></html>

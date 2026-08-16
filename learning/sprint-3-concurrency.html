@@ -42,6 +42,8 @@
     nav strong { display: block; margin-bottom: 12px; color: var(--accent); }
     nav a { display: block; padding: 7px 8px; color: var(--muted); text-decoration: none; border-radius: 8px; }
     nav a:hover { color: var(--text); background: var(--panel-2); }
+    nav a.active { color: #061b16; background: var(--accent); font-weight: 750; }
+    nav .next-module { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; color: var(--accent-2); }
     main { min-width: 0; }
     h1 { font-size: clamp(2.2rem, 6vw, 4.5rem); line-height: 1.03; letter-spacing: -.05em; margin: 20px 0; }
     h2 { margin-top: 70px; font-size: 2rem; letter-spacing: -.025em; }
@@ -75,39 +77,46 @@
     .progress { height: 10px; overflow: hidden; border-radius: 99px; background: #050c16; }
     .progress > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .25s; }
     .bug { color: var(--danger); }
+    .case { border-left: 4px solid var(--danger); }
+    .case-flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+    .case-step { padding: 13px; border-radius: 10px; background: #081321; border: 1px solid var(--border); }
+    .lesson-tag { display: inline-block; margin-bottom: 6px; color: var(--accent); font-size: .82rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
     footer { margin-top: 70px; color: var(--muted); }
 
     @media (max-width: 800px) {
       .layout { display: block; padding-top: 18px; }
       nav { position: static; margin-bottom: 42px; }
-      .grid, .timeline { grid-template-columns: 1fr; }
+      .grid, .timeline, .case-flow { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
   <div class="layout">
     <nav aria-label="Навигация по уроку">
-      <strong>SPRINT 3 / УРОК 1</strong>
-      <a href="#model">Модель конкурентности</a>
-      <a href="#waitgroup">WaitGroup</a>
-      <a href="#channel">Канал ошибок</a>
-      <a href="#buffer">Буфер и блокировка</a>
-      <a href="#broadcast">Широковещательный сигнал</a>
-      <a href="#pitfalls">Типичные ловушки</a>
-      <a href="#race">Симулятор гонки</a>
-      <a href="#review">Разбор твоего теста</a>
-      <a href="#quiz">Мини-тест</a>
+      <strong>SPRINT 3 / CONCURRENCY</strong>
+      <a href="#model">Урок 1 · Goroutine</a>
+      <a href="#waitgroup">Урок 2 · WaitGroup</a>
+      <a href="#channel">Урок 3 · Каналы</a>
+      <a href="#buffer">Урок 4 · Буфер</a>
+      <a href="#broadcast">Урок 5 · Broadcast</a>
+      <a href="#pitfalls">Урок 6 · Ловушки</a>
+      <a href="#race">Урок 7 · Data race</a>
+      <a href="#review">Разбор теста</a>
+      <a href="#quiz">Проверка знаний</a>
       <a href="#task">Практика</a>
+      <a class="next-module" href="sprint-2-http-api.html">← Sprint 2: HTTP API</a>
+      <a class="next-module" href="sprint-3-context.html">Следующий модуль: Context →</a>
     </nav>
 
     <main>
       <header>
-        <div class="eyebrow">Go Real-Time Lab</div>
+        <div class="eyebrow">Sprint 3 · Модуль 1 · Concurrency</div>
         <h1>Goroutine без магии</h1>
         <p class="lead">Интерактивный урок о том, как запустить конкурентную работу, дождаться её завершения, собрать ошибки и увидеть data race.</p>
       </header>
 
       <section id="model">
+        <span class="lesson-tag">Урок 1</span>
         <h2>1. Конкурентность — это пересечение во времени</h2>
         <div class="grid">
           <div class="mini"><h3>Обычный вызов</h3><pre>addParticipant()
@@ -122,6 +131,7 @@ getRoom()</pre><p>Порядок завершения больше не гара
       </section>
 
       <section id="waitgroup">
+        <span class="lesson-tag">Урок 2</span>
         <h2>2. WaitGroup — счётчик незавершённых задач</h2>
         <div class="card">
 <pre>var wg sync.WaitGroup
@@ -141,6 +151,7 @@ wg.Wait() // только после запуска всех задач</pre>
       </section>
 
       <section id="channel">
+        <span class="lesson-tag">Урок 3</span>
         <h2>3. Канал ошибок — безопасная доставка результата</h2>
         <div class="card">
 <pre>errorsCh := make(chan error, 7)
@@ -160,6 +171,7 @@ for err := range errorsCh {
       </section>
 
       <section id="buffer">
+        <span class="lesson-tag">Урок 4</span>
         <h2>4. Буфер не обязан быть и не растёт сам</h2>
         <div class="grid">
           <div class="mini">
@@ -188,6 +200,7 @@ for err := range errorsCh {
       </section>
 
       <section id="broadcast">
+        <span class="lesson-tag">Урок 5</span>
         <h2>5. Один <code>close</code> — сигнал для всех</h2>
         <div class="card">
           <p>Обычная отправка одного значения разблокирует одного получателя:</p>
@@ -239,6 +252,7 @@ case &lt;-stop:
       </section>
 
       <section id="pitfalls">
+        <span class="lesson-tag">Урок 6</span>
         <h2>6. Где чаще всего спотыкаются</h2>
         <div class="card">
           <ul>
@@ -259,6 +273,7 @@ case &lt;-stop:
       </section>
 
       <section id="race">
+        <span class="lesson-tag">Урок 7</span>
         <h2>7. Симулятор потерянного обновления</h2>
         <p>Две goroutine читают один slice, затем каждая строит свою версию. Нажимай «Следующий шаг».</p>
         <div class="card">
@@ -269,6 +284,25 @@ case &lt;-stop:
           <p>Состояние registry: <code id="state">[owner]</code></p>
           <div class="controls"><button class="btn primary" id="next-step">Следующий шаг</button><button class="btn" id="reset-race">Сбросить</button></div>
           <div class="status" id="race-message" aria-live="polite">Обе goroutine готовы.</div>
+        </div>
+        <div class="card case">
+          <h3>Production-сценарий: потерянный участник комнаты</h3>
+          <p>Представим два HTTP-запроса, пришедших почти одновременно: Alice и Bob подключаются к одной комнате. Оба обработчика читают список <code>[owner]</code>, после чего каждый записывает собственную версию.</p>
+          <div class="case-flow">
+            <div class="case-step"><strong>Симптом</strong><br>API обоим клиентам ответил успешно, но в следующем GET отсутствует Alice.</div>
+            <div class="case-step"><strong>Причина</strong><br>Два <code>append</code> работали с общим slice без единой критической секции.</div>
+            <div class="case-step"><strong>Исправление</strong><br><code>Lock</code> охватывает поиск, проверки вместимости и добавление целиком.</div>
+          </div>
+          <p class="muted">Такой дефект неприятен тем, что обычные тесты проходят, а жалобы появляются только под параллельной нагрузкой. Именно поэтому нужен <code>go test -race</code>.</p>
+        </div>
+        <div class="card case">
+          <h3>Production-сценарий: утечка goroutine при остановке</h3>
+          <p>Сервис перезапускает набор фоновых обработчиков, но старые продолжают ждать значение из канала, который больше никто не использует.</p>
+          <div class="case-flow">
+            <div class="case-step"><strong>Симптом</strong><br>Число goroutine и потребление памяти растут после каждого обновления конфигурации.</div>
+            <div class="case-step"><strong>Причина</strong><br>Работник заблокирован на <code>&lt;-jobs</code> и не слушает сигнал завершения.</div>
+            <div class="case-step"><strong>Исправление</strong><br><code>select</code> между <code>jobs</code> и <code>ctx.Done()</code>, затем ожидание работников.</div>
+          </div>
         </div>
       </section>
 
@@ -338,6 +372,30 @@ case &lt;-stop:
   </div>
 
   <script>
+    const sectionLinks = [...document.querySelectorAll('nav a[href^="#"]')];
+    const observedSections = sectionLinks
+      .map(link => document.querySelector(link.getAttribute("href")))
+      .filter(Boolean);
+
+    function selectSection(sectionId) {
+      sectionLinks.forEach(link => {
+        const active = link.getAttribute("href") === `#${sectionId}`;
+        link.classList.toggle("active", active);
+        if (active) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      });
+    }
+
+    const sectionObserver = new IntersectionObserver(entries => {
+      const visible = entries
+        .filter(entry => entry.isIntersecting)
+        .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (visible) selectSection(visible.target.id);
+    }, { rootMargin: "-20% 0px -60%", threshold: [0, .2, .5] });
+
+    observedSections.forEach(section => sectionObserver.observe(section));
+    selectSection(location.hash.slice(1) || observedSections[0].id);
+
     const bufferCapacity = 7;
     let bufferedValues = [];
     let nextValue = 1;
