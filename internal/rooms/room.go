@@ -1,6 +1,7 @@
 package rooms
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
@@ -40,9 +41,17 @@ func NewRoomRegistry() *RoomRegistry {
 	}
 }
 
-func (rr *RoomRegistry) Create(roomID, ownerID string) error {
+func (rr *RoomRegistry) Create(ctx context.Context, roomID, ownerID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	rr.mu.Lock()
 	defer rr.mu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	if roomID == "" {
 		return ErrInvalidRoomID
@@ -63,9 +72,16 @@ func (rr *RoomRegistry) Create(roomID, ownerID string) error {
 	return nil
 }
 
-func (rr *RoomRegistry) AddParticipant(roomID, participantID string) error {
+func (rr *RoomRegistry) AddParticipant(ctx context.Context, roomID, participantID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	rr.mu.Lock()
 	defer rr.mu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	room, exists := rr.rooms[roomID]
 	if !exists {
@@ -89,9 +105,16 @@ func (rr *RoomRegistry) AddParticipant(roomID, participantID string) error {
 }
 
 // Get returns a snapshot of a room, not a registry-owned room pointer.
-func (rr *RoomRegistry) Get(roomID string) (Room, error) {
+func (rr *RoomRegistry) Get(ctx context.Context, roomID string) (Room, error) {
+	if err := ctx.Err(); err != nil {
+		return Room{}, err
+	}
 	rr.mu.RLock()
 	defer rr.mu.RUnlock()
+
+	if err := ctx.Err(); err != nil {
+		return Room{}, err
+	}
 
 	room, exists := rr.rooms[roomID]
 	if !exists {

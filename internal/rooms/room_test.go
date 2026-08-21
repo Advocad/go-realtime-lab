@@ -1,6 +1,7 @@
 package rooms
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -10,12 +11,12 @@ import (
 func TestRoomRegistryCreateAndGet(t *testing.T) {
 	registry := NewRoomRegistry()
 
-	err := registry.Create("daily-sync", "alex")
+	err := registry.Create(context.Background(), "daily-sync", "alex")
 	if err != nil {
 		t.Fatalf("Create() error = %v, want nil", err)
 	}
 
-	room, err := registry.Get("daily-sync")
+	room, err := registry.Get(context.Background(), "daily-sync")
 	if err != nil {
 		t.Fatalf("Get() error = %v, want nil", err)
 	}
@@ -44,7 +45,7 @@ func TestRoomRegistryCreateValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			registry := NewRoomRegistry()
-			err := registry.Create(tt.roomID, tt.ownerID)
+			err := registry.Create(context.Background(), tt.roomID, tt.ownerID)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Create() error = %v, want errors.Is(_, %v)", err, tt.wantErr)
 			}
@@ -54,11 +55,11 @@ func TestRoomRegistryCreateValidation(t *testing.T) {
 
 func TestRoomRegistryRejectsDuplicateRoom(t *testing.T) {
 	registry := NewRoomRegistry()
-	if err := registry.Create("daily-sync", "alex"); err != nil {
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 		t.Fatalf("first Create() error = %v", err)
 	}
 
-	err := registry.Create("daily-sync", "maria")
+	err := registry.Create(context.Background(), "daily-sync", "maria")
 	if !errors.Is(err, ErrRoomAlreadyExists) {
 		t.Fatalf("second Create() error = %v, want ErrRoomAlreadyExists", err)
 	}
@@ -66,13 +67,13 @@ func TestRoomRegistryRejectsDuplicateRoom(t *testing.T) {
 
 func TestRoomRegistryAddsParticipant(t *testing.T) {
 	registry := NewRoomRegistry()
-	_ = registry.Create("daily-sync", "alex")
+	_ = registry.Create(context.Background(), "daily-sync", "alex")
 
-	if err := registry.AddParticipant("daily-sync", "maria"); err != nil {
+	if err := registry.AddParticipant(context.Background(), "daily-sync", "maria"); err != nil {
 		t.Fatalf("AddParticipant() error = %v, want nil", err)
 	}
 
-	room, _ := registry.Get("daily-sync")
+	room, _ := registry.Get(context.Background(), "daily-sync")
 	got := room.Participants()
 	if len(got) != 2 || got[0] != "alex" || got[1] != "maria" {
 		t.Fatalf("Participants() = %v, want [alex maria]", got)
@@ -88,8 +89,8 @@ func TestRoomRegistryAddParticipantValidation(t *testing.T) {
 		wantErr error
 	}{
 		{name: "unknown room", roomID: "missing", userID: "maria", wantErr: ErrRoomNotFound},
-		{name: "empty participant", roomID: "daily-sync", setup: func(r *RoomRegistry) { _ = r.Create("daily-sync", "alex") }, wantErr: ErrInvalidParticipantID},
-		{name: "duplicate participant", roomID: "daily-sync", userID: "alex", setup: func(r *RoomRegistry) { _ = r.Create("daily-sync", "alex") }, wantErr: ErrParticipantExists},
+		{name: "empty participant", roomID: "daily-sync", setup: func(r *RoomRegistry) { _ = r.Create(context.Background(), "daily-sync", "alex") }, wantErr: ErrInvalidParticipantID},
+		{name: "duplicate participant", roomID: "daily-sync", userID: "alex", setup: func(r *RoomRegistry) { _ = r.Create(context.Background(), "daily-sync", "alex") }, wantErr: ErrParticipantExists},
 	}
 
 	for _, tt := range tests {
@@ -99,7 +100,7 @@ func TestRoomRegistryAddParticipantValidation(t *testing.T) {
 				tt.setup(registry)
 			}
 
-			err := registry.AddParticipant(tt.roomID, tt.userID)
+			err := registry.AddParticipant(context.Background(), tt.roomID, tt.userID)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("AddParticipant() error = %v, want errors.Is(_, %v)", err, tt.wantErr)
 			}
@@ -109,15 +110,15 @@ func TestRoomRegistryAddParticipantValidation(t *testing.T) {
 
 func TestRoomRegistryRejectsParticipantWhenRoomIsFull(t *testing.T) {
 	registry := NewRoomRegistry()
-	_ = registry.Create("daily-sync", "owner")
+	_ = registry.Create(context.Background(), "daily-sync", "owner")
 
 	for _, participantID := range []string{"one", "two", "three", "four", "five", "six", "seven"} {
-		if err := registry.AddParticipant("daily-sync", participantID); err != nil {
+		if err := registry.AddParticipant(context.Background(), "daily-sync", participantID); err != nil {
 			t.Fatalf("AddParticipant(%q) error = %v, want nil", participantID, err)
 		}
 	}
 
-	err := registry.AddParticipant("daily-sync", "eight")
+	err := registry.AddParticipant(context.Background(), "daily-sync", "eight")
 	if !errors.Is(err, ErrRoomFull) {
 		t.Fatalf("AddParticipant() error = %v, want ErrRoomFull", err)
 	}
@@ -125,13 +126,13 @@ func TestRoomRegistryRejectsParticipantWhenRoomIsFull(t *testing.T) {
 
 func TestRoomSnapshotsCannotMutateRegistryState(t *testing.T) {
 	registry := NewRoomRegistry()
-	_ = registry.Create("daily-sync", "alex")
+	_ = registry.Create(context.Background(), "daily-sync", "alex")
 
-	room, _ := registry.Get("daily-sync")
+	room, _ := registry.Get(context.Background(), "daily-sync")
 	participants := room.Participants()
 	participants[0] = "changed-outside"
 
-	roomAgain, _ := registry.Get("daily-sync")
+	roomAgain, _ := registry.Get(context.Background(), "daily-sync")
 	if got := roomAgain.Participants()[0]; got != "alex" {
 		t.Fatalf("registry participant = %q, want alex", got)
 	}
@@ -140,7 +141,7 @@ func TestRoomSnapshotsCannotMutateRegistryState(t *testing.T) {
 func TestRoomRegistryAddsParticipantsConcurrently(t *testing.T) {
 	registry := NewRoomRegistry()
 
-	if err := registry.Create("daily-sync", "alex"); err != nil {
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
 
@@ -156,7 +157,7 @@ func TestRoomRegistryAddsParticipantsConcurrently(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			err := registry.AddParticipant("daily-sync", participantID)
+			err := registry.AddParticipant(context.Background(), "daily-sync", participantID)
 
 			if err != nil {
 				errorsCh <- err
@@ -174,7 +175,7 @@ func TestRoomRegistryAddsParticipantsConcurrently(t *testing.T) {
 		}
 	}
 
-	room, err := registry.Get("daily-sync")
+	room, err := registry.Get(context.Background(), "daily-sync")
 	if err != nil {
 		t.Fatalf("Get() err = %v", err)
 	}
@@ -202,7 +203,7 @@ func TestRoomRegistryCreatesRoomsConcurrently(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			if err := registry.Create(roomID, "alex"); err != nil {
+			if err := registry.Create(context.Background(), roomID, "alex"); err != nil {
 				errorsCh <- err
 			}
 		}()
@@ -219,7 +220,7 @@ func TestRoomRegistryCreatesRoomsConcurrently(t *testing.T) {
 
 	for i := range 20 {
 		roomID := fmt.Sprintf("room-%d", i)
-		_, err := registry.Get(roomID)
+		_, err := registry.Get(context.Background(), roomID)
 
 		if err != nil {
 			t.Fatalf("Get() err = %v", err)
@@ -231,7 +232,7 @@ func TestRoomRegistryCreatesRoomsConcurrently(t *testing.T) {
 func TestRoomRegistryReadsWhileAddingParticipants(t *testing.T) {
 	registry := NewRoomRegistry()
 
-	if err := registry.Create("daily-sync", "alex"); err != nil {
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
 
@@ -249,7 +250,7 @@ func TestRoomRegistryReadsWhileAddingParticipants(t *testing.T) {
 			defer wg.Done()
 			<-start
 
-			err := registry.AddParticipant("daily-sync", participantID)
+			err := registry.AddParticipant(context.Background(), "daily-sync", participantID)
 
 			if err != nil {
 				errorsCh <- err
@@ -265,7 +266,7 @@ func TestRoomRegistryReadsWhileAddingParticipants(t *testing.T) {
 			defer wg.Done()
 			<-start
 
-			if _, err := registry.Get("daily-sync"); err != nil {
+			if _, err := registry.Get(context.Background(), "daily-sync"); err != nil {
 				errorsCh <- err
 			}
 
@@ -280,7 +281,7 @@ func TestRoomRegistryReadsWhileAddingParticipants(t *testing.T) {
 		t.Errorf("concurrent registry operation error = %v", err)
 	}
 
-	room, err := registry.Get("daily-sync")
+	room, err := registry.Get(context.Background(), "daily-sync")
 	if err != nil {
 		t.Fatalf("Get() err = %v", err)
 	}
@@ -289,5 +290,92 @@ func TestRoomRegistryReadsWhileAddingParticipants(t *testing.T) {
 
 	if len(participants) != 8 {
 		t.Fatalf("Participants() = %v, want 8", participants)
+	}
+}
+
+func TestRoomRegistryCreateHonorsCanceledContext(t *testing.T) {
+	registry := NewRoomRegistry()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := registry.Create(ctx, "daily-sync", "alex")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Create() error = %v, want context.Canceled", err)
+	}
+
+	_, err = registry.Get(context.Background(), "daily-sync")
+
+	if !errors.Is(err, ErrRoomNotFound) {
+		t.Fatalf("Get() error=%v, want ErrRoomNotFound", err)
+	}
+}
+
+func TestRoomRegistryGetHonorsCanceledContext(t *testing.T) {
+	registry := NewRoomRegistry()
+
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
+		t.Fatalf("Create() error=%v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := registry.Get(ctx, "daily-sync")
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Get() error = %v, want context.Canceled", err)
+	}
+}
+
+func TestRoomRegistryAddParticipantHonorsCanceledContext(t *testing.T) {
+	registry := NewRoomRegistry()
+
+	if err := registry.Create(
+		context.Background(),
+		"daily-sync",
+		"alex",
+	); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := registry.AddParticipant(
+		ctx,
+		"daily-sync",
+		"maria",
+	)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf(
+			"AddParticipant() error = %v, want context.Canceled",
+			err,
+		)
+	}
+
+	room, err := registry.Get(
+		context.Background(),
+		"daily-sync",
+	)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+
+	if got := room.Participants(); len(got) != 1 {
+		t.Fatalf("Participants() = %v, want [alex]", got)
+	}
+}
+
+func TestRoomRegistryCreateHonorsExpiredDeadline(t *testing.T) {
+	registry := NewRoomRegistry()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 0)
+	defer cancel()
+
+	err := registry.Create(ctx, "daily-sync", "alex")
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Create() error = %v, want context.DeadlineExceeded", err)
 	}
 }

@@ -46,18 +46,23 @@ The room registry is available through an HTTP API built with `net/http` and
 `encoding/json`. It supports creating rooms, retrieving rooms, and adding
 participants.
 
-## Current: Sprint 3
+## Completed: Sprint 3
 
-Make the service safe under concurrent requests and propagate request
-cancellation through the application using `context.Context`.
+`RoomRegistry` is safe under concurrent access, HTTP request contexts are
+propagated to room operations, and cancellation is covered by tests.
 
-### Sprint Goals
+### Completed Work
 
-- Protect shared room state with `sync.RWMutex`.
-- Keep lock scope small and avoid exposing mutable internal state.
-- Pass `context.Context` from HTTP handlers to room operations.
-- Add concurrent tests for room creation, lookup, and participant updates.
-- Verify the implementation with the race detector.
+- Shared room state is protected with `sync.RWMutex`.
+- Lock scope covers complete registry operations and snapshots remain isolated.
+- HTTP handlers pass `r.Context()` to room operations.
+- Cancellation and expired deadlines do not mutate registry state.
+- Concurrent creation, lookup, and participant updates pass the race detector.
+
+## Next: Sprint 4
+
+Publish room lifecycle events and deliver them to subscribers while handling
+fan-out, cancellation, slow consumers, and backpressure.
 
 ### API Contract
 

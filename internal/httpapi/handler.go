@@ -56,14 +56,14 @@ func (h *handler) createRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.registry.Create(request.ID, request.OwnerID)
+	err = h.registry.Create(r.Context(), request.ID, request.OwnerID)
 
 	if err != nil {
 		http.Error(w, "Create room error", http.StatusBadRequest)
 		return
 	}
 
-	room, err := h.registry.Get(request.ID)
+	room, err := h.registry.Get(r.Context(), request.ID)
 
 	if err != nil {
 		http.Error(w, "failed to get room", http.StatusInternalServerError)
@@ -81,7 +81,7 @@ func (h *handler) createRoom(w http.ResponseWriter, r *http.Request) {
 func (h *handler) getRoom(w http.ResponseWriter, r *http.Request) {
 	roomID := r.PathValue("id")
 
-	room, err := h.registry.Get(roomID)
+	room, err := h.registry.Get(r.Context(), roomID)
 
 	if errors.Is(err, rooms.ErrRoomNotFound) {
 		http.Error(w, "room not found", http.StatusNotFound)
@@ -112,7 +112,7 @@ func (h *handler) addParticipant(w http.ResponseWriter, r *http.Request) {
 
 	roomID := r.PathValue("id")
 
-	err = h.registry.AddParticipant(roomID, request.ParticipantID)
+	err = h.registry.AddParticipant(r.Context(), roomID, request.ParticipantID)
 
 	if errors.Is(err, rooms.ErrRoomNotFound) {
 		http.Error(w, "room not found", http.StatusNotFound)
@@ -124,7 +124,7 @@ func (h *handler) addParticipant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	room, err := h.registry.Get(roomID)
+	room, err := h.registry.Get(r.Context(), roomID)
 
 	if errors.Is(err, rooms.ErrRoomNotFound) {
 		http.Error(w, "room not found", http.StatusNotFound)

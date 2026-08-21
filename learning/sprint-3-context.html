@@ -21,7 +21,53 @@
   <p class="lead"><code>context.Context</code> переносит сигнал отмены, deadline и связанные с одной операцией значения через цепочку вызовов.</p>
 
   <section>
-    <h2>1. Базовая цепочка</h2>
+    <h2>1. Что такое Context</h2>
+    <div class="card">
+      <p>Context — небольшой объект сопровождения одной операции. Его можно представить как «служебный конверт», который проходит через handler, service, registry и внешние клиенты.</p>
+      <div class="flow"><div class="node"><strong>Отмена</strong><br><code>Done()</code></div><div class="node"><strong>Срок</strong><br><code>Deadline()</code></div><div class="node"><strong>Причина</strong><br><code>Err()</code></div></div>
+      <p>Четвёртая возможность — <code>Value()</code> для request-scoped метаданных вроде trace ID. Обычные параметры функции и зависимости туда складывать не следует.</p>
+    </div>
+<pre>type Context interface {
+    Deadline() (time.Time, bool)
+    Done() &lt;-chan struct{}
+    Err() error
+    Value(key any) any
+}</pre>
+    <p>Context не запускает goroutine и не останавливает код силой. Он только переносит сигнал и информацию; функция решает, когда их проверить.</p>
+    <div class="card">
+      <h3>Context — не шина событий</h3>
+      <p>Он похож на широковещательный сигнал только в одном месте: канал <code>Done()</code> закрывается один раз и уведомляет все ожидающие функции об окончании операции.</p>
+      <div class="grid">
+        <div class="node"><strong>Context</strong><br>Одна операция; cancel/deadline; одноразовый сигнал; без бизнес-данных.</div>
+        <div class="node"><strong>Канал событий</strong><br>Много событий; полезная нагрузка; повторяющиеся send/receive.</div>
+        <div class="node"><strong>Event bus</strong><br>Много типов событий; подписчики; маршрутизация и часто доставка между компонентами.</div>
+      </div>
+<pre>// Context: операция только закончилась или ещё выполняется.
+&lt;-ctx.Done()
+
+// Канал событий: повторяющийся поток данных.
+events &lt;- ParticipantJoined{RoomID: "daily-sync", UserID: "maria"}</pre>
+      <p>Через <code>context.Value</code> не следует передавать бизнес-события, команды или обязательные параметры. Для них нужны обычные аргументы, каналы или брокер сообщений.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Что такое Background</h2>
+<pre>ctx := context.Background()</pre>
+    <p><code>Background()</code> возвращает пустой корневой context: он никогда не отменяется, не имеет deadline и не содержит значений.</p>
+    <div class="grid">
+      <div class="node"><strong>Используй</strong><br>в <code>main</code>, при запуске верхнеуровневой задачи и в тестах, когда внешнего context нет.</div>
+      <div class="node"><strong>Не используй</strong><br>в середине HTTP-цепочки вместо <code>r.Context()</code>: так потеряется отмена клиента.</div>
+      <div class="node"><strong>TODO</strong><br><code>context.TODO()</code> ведёт себя так же, но помечает место, где источник context ещё предстоит определить.</div>
+    </div>
+    <p>От корня создают дочерние contexts:</p>
+<pre>root := context.Background()
+ctx, cancel := context.WithCancel(root)
+defer cancel()</pre>
+  </section>
+
+  <section>
+    <h2>3. Базовая цепочка</h2>
 <pre>func handler(w http.ResponseWriter, r *http.Request) {
     ctx := r.Context()
     err := service.Do(ctx)
@@ -34,7 +80,7 @@ func (s *Service) Do(ctx context.Context) error {
   </section>
 
   <section>
-    <h2>2. Создание отменяемого context</h2>
+    <h2>4. Создание отменяемого context</h2>
 <pre>ctx, cancel := context.WithCancel(context.Background())
 defer cancel()
 
@@ -50,7 +96,7 @@ fmt.Println(ctx.Err()) // context canceled</pre>
   </section>
 
   <section>
-    <h2>3. Четыре основных элемента</h2>
+    <h2>5. Четыре основных элемента</h2>
     <div class="card">
       <ul>
         <li><code>context.Background()</code> — корневой context для верхнего уровня программы или теста.</li>
@@ -63,7 +109,23 @@ fmt.Println(ctx.Err()) // context canceled</pre>
   </section>
 
   <section>
-    <h2>4. Быстрая проверка</h2>
+    <h2>6. Timeout и Deadline</h2>
+    <div class="grid">
+      <div class="node"><strong>WithTimeout</strong><br>Ограничение относительно текущего момента: «не дольше 500 ms».</div>
+      <div class="node"><strong>WithDeadline</strong><br>Абсолютный момент времени: «закончить до 12:00:00».</div>
+      <div class="node"><strong>Результат</strong><br>После истечения <code>ctx.Err()</code> возвращает <code>context.DeadlineExceeded</code>.</div>
+    </div>
+<pre>ctx, cancel := context.WithTimeout(parent, 500*time.Millisecond)
+defer cancel()
+
+deadline := time.Now().Add(500 * time.Millisecond)
+ctx, cancel = context.WithDeadline(parent, deadline)
+defer cancel()</pre>
+    <p>Дочерний context не может продлить срок родителя: применяется более ранний deadline. Нулевой timeout создаёт уже истёкший context и удобен для детерминированного теста.</p>
+  </section>
+
+  <section>
+    <h2>7. Быстрая проверка</h2>
     <form class="card" id="quiz">
       <strong>Что делает вызов <code>cancel()</code>?</strong>
       <label><input type="radio" name="q" value="a"> Принудительно завершает любую функцию</label>
@@ -74,7 +136,7 @@ fmt.Println(ctx.Err()) // context canceled</pre>
   </section>
 
   <section>
-    <h2>5. Best Practices</h2>
+    <h2>8. Best Practices</h2>
     <div class="card"><ul>
       <li><strong>Передавай context первым аргументом:</strong> <code>func Do(ctx context.Context, ...)</code>.</li>
       <li><strong>Не храни context в структуре.</strong> Он относится к конкретной операции, а не ко всему сервису.</li>
@@ -84,6 +146,86 @@ fmt.Println(ctx.Err()) // context canceled</pre>
       <li><strong>Не используй Values для обычных параметров.</strong> Они подходят для request-scoped metadata вроде trace ID.</li>
       <li><strong>Проверяй причину завершения.</strong> Различай <code>context.Canceled</code> и <code>context.DeadlineExceeded</code>.</li>
     </ul></div>
+    <div class="card">
+      <h3>Какую ошибку возвращать</h3>
+<pre>if err := ctx.Err(); err != nil {
+    return err
+}</pre>
+      <p>Возвращай результат <code>ctx.Err()</code>, а не жёстко заданный <code>context.Canceled</code>. При ручном <code>cancel()</code> это будет <code>context.Canceled</code>, а при истечении timeout — <code>context.DeadlineExceeded</code>.</p>
+<pre>// Плохо: скрывает настоящую причину.
+if ctx.Err() != nil {
+    return context.Canceled
+}
+
+// Ещё хуже: сообщает об успехе отменённой операции.
+if ctx.Err() != nil {
+    return nil
+}</pre>
+    </div>
+  </section>
+
+  <section>
+    <h2>Практика 1: отменённый Create</h2>
+    <p>Сначала тест описывает новый контракт. Он будет красным на этапе компиляции, потому что текущий <code>Create</code> ещё не принимает context.</p>
+<pre>func TestRoomRegistryCreateHonorsCanceledContext(t *testing.T) {
+    registry := NewRoomRegistry()
+
+    ctx, cancel := context.WithCancel(context.Background())
+    cancel()
+
+    err := registry.Create(ctx, "daily-sync", "alex")
+    if !errors.Is(err, context.Canceled) {
+        t.Fatalf("Create() error = %v, want context.Canceled", err)
+    }
+
+    _, err = registry.Get("daily-sync")
+    if !errors.Is(err, ErrRoomNotFound) {
+        t.Fatalf("Get() error = %v, want ErrRoomNotFound", err)
+    }
+}</pre>
+    <div class="card"><strong>Что доказывает тест</strong><ul><li>Причина отмены возвращается вызывающему коду.</li><li>Отменённая операция не изменяет состояние registry.</li><li>Проверка context выполняется до создания комнаты.</li></ul></div>
+    <div class="card">
+      <h3>Context и ожидание mutex</h3>
+<pre>if err := ctx.Err(); err != nil {
+    return err // Не захватываем mutex для уже отменённой операции.
+}
+
+rr.mu.Lock()
+defer rr.mu.Unlock()
+
+if err := ctx.Err(); err != nil {
+    return err // Context мог отмениться, пока мы ждали mutex.
+}</pre>
+      <p><code>sync.Mutex.Lock</code> сам не принимает context и не прекращает ожидание мгновенно. Повторная проверка гарантирует, что после получения блокировки уже отменённая операция не изменит состояние.</p>
+    </div>
+    <div class="card">
+      <h3>Напоминание: <code>:=</code> и <code>=</code></h3>
+<pre>// err ещё не существует в этой области видимости — объявляем.
+err := registry.Create(ctx, "daily-sync", "alex")
+
+// err уже существует — присваиваем новое значение.
+_, err = registry.Get("daily-sync")</pre>
+      <p><code>:=</code> объявляет хотя бы одну новую переменную и присваивает значение. <code>=</code> только присваивает уже объявленным переменным.</p>
+      <p>Знак <code>_</code> — blank identifier: результат <code>Room</code> намеренно игнорируется, а ошибка сохраняется в существующую <code>err</code>.</p>
+<pre>// Так тоже допустимо: room — новая переменная,
+// поэтому короткое объявление может переиспользовать err.
+room, err := registry.Get("daily-sync")</pre>
+    </div>
+  </section>
+
+  <section>
+    <h2>Практика 2: отмена HTTP-запроса</h2>
+    <p>У настоящего server request context отменяется при отключении клиента. В unit-тесте это моделируется вручную:</p>
+<pre>ctx, cancel := context.WithCancel(context.Background())
+cancel()
+
+req := httptest.NewRequest(http.MethodPost, "/rooms", body)
+req = req.WithContext(ctx)
+
+handler.ServeHTTP(rec, req)</pre>
+    <p><code>WithContext</code> возвращает поверхностную копию request с новым context; исходный <code>req</code> он не изменяет. Поэтому результат нужно присвоить обратно или новой переменной.</p>
+    <div class="card"><strong>Цепочка сигнала</strong><p><code>req.Context()</code> → HTTP handler → <code>registry.Create(ctx, ...)</code> → <code>ctx.Err()</code> → состояние не изменяется.</p></div>
+    <p>Если клиент уже отключился, отправленный ему HTTP-status практически не наблюдаем. В этом упражнении важный контракт — отменённая операция не создаёт комнату.</p>
   </section>
 
   <p class="muted">Следом: красный тест отменённого создания комнаты, затем передача <code>r.Context()</code> из HTTP-слоя.</p>
