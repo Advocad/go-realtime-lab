@@ -1,0 +1,36 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sprint 2 — HTTP API</title><link rel="stylesheet" href="lesson.css"></head>
+<body><div class="layout"><nav><strong>SPRINT 2 / HTTP API</strong><a href="#boundary">Урок 1 · Граница</a><a href="#routes">Урок 2 · Маршруты</a><a href="#json">Урок 3 · JSON</a><a href="#status">Урок 4 · Статусы</a><a href="#response">Урок 5 · Ответ</a><a href="#httptest">Урок 6 · httptest</a><a href="#practices">Best Practices</a><a href="#cases">Production-кейсы</a><a href="#quiz">Проверка знаний</a><a class="module" href="sprint-1-foundations.html">← Sprint 1</a><a href="sprint-3-concurrency.html">Sprint 3: Concurrency →</a></nav>
+<main><header><div class="eyebrow">Sprint 2 · REST API</div><h1>Переводчик между HTTP и доменом</h1><p class="lead">HTTP-слой читает запрос, вызывает RoomRegistry и переводит результат в стабильный сетевой контракт. Бизнес-правила остаются в доменном пакете.</p></header>
+<section id="boundary"><span class="lesson">Урок 1</span><h2>Handler — граница системы</h2><pre>HTTP request
+  → decode JSON
+  → registry.Create(...)
+  → map error/status
+  → encode JSON response</pre><p>Handler не должен повторно реализовывать уникальность комнат или вместимость — этим уже владеет registry.</p></section>
+<section id="routes"><span class="lesson">Урок 2</span><h2>Метод и путь образуют маршрут</h2><pre>mux.HandleFunc("POST /rooms", h.createRoom)
+mux.HandleFunc("GET /rooms/{id}", h.getRoom)
+mux.HandleFunc("POST /rooms/{id}/participants", h.addParticipant)
+
+roomID := r.PathValue("id")</pre><p>Маршрутизация Go различает HTTP-метод. Неизвестный путь получает 404, неподдерживаемый метод — 405.</p></section>
+<section id="json"><span class="lesson">Урок 3</span><h2>DTO отделяет JSON от доменной модели</h2><pre>type createRoomRequest struct {
+    ID      string `json:"id"`
+    OwnerID string `json:"owner_id"`
+}
+
+err := json.NewDecoder(r.Body).Decode(&amp;request)</pre><p>Некорректный синтаксис JSON — ошибка транспорта. Пустой ID после успешного decode — доменная ошибка валидации.</p></section>
+<section id="status"><span class="lesson">Урок 4</span><h2>Статус — часть API-контракта</h2><div class="grid"><div class="mini"><strong>201</strong><br>Комната создана.</div><div class="mini"><strong>200</strong><br>Чтение или обновление успешно.</div><div class="mini"><strong>400</strong><br>Некорректный JSON или ввод.</div><div class="mini"><strong>404</strong><br>Комната или маршрут не найдены.</div></div><p><code>errors.Is</code> позволяет переводить конкретную доменную ошибку, не сравнивая её текст.</p></section>
+<section id="response"><span class="lesson">Урок 5</span><h2>Headers записываются до body</h2><pre>w.Header().Set("Content-Type", "application/json")
+w.WriteHeader(http.StatusCreated)
+return json.NewEncoder(w).Encode(response)</pre><p>После <code>WriteHeader</code> статус уже отправлен. Если encoding затем сломается, заменить его на 500 поздно — поэтому ответ должен быть подготовлен заранее.</p><div class="card demo"><button id="send">Симулировать ответ</button><p id="wire" class="status">Ответ ещё не отправлен.</p></div></section>
+<section id="httptest"><span class="lesson">Урок 6</span><h2>HTTP без настоящего порта</h2><pre>req := httptest.NewRequest(http.MethodPost, "/rooms", body)
+rec := httptest.NewRecorder()
+
+handler.ServeHTTP(rec, req)
+
+if rec.Code != http.StatusCreated { ... }</pre><p>Тест проверяет статус, заголовки, JSON и изменение registry без запуска сетевого сервера.</p></section>
+<section id="practices"><h2>Best Practices</h2><div class="card"><ul><li><strong>Handler должен быть тонким.</strong> Decode → вызов домена → преобразование ошибки → encode.</li><li><strong>Разделяй request/response DTO и доменную модель.</strong> Изменение JSON-контракта не должно случайно менять бизнес-объекты.</li><li><strong>Ограничивай вход.</strong> Проверяй Content-Type, размер body, неизвестные поля и лишний JSON после первого объекта.</li><li><strong>Пиши status до body только после подготовки ответа.</strong> Отправленный заголовок уже нельзя исправить.</li><li><strong>Не возвращай внутренние ошибки клиенту дословно.</strong> Клиенту — стабильное сообщение, в лог — технические детали.</li><li><strong>Тестируй негативные пути.</strong> Malformed JSON, неизвестный маршрут, неверный метод, duplicate и not found.</li></ul></div></section>
+<section id="cases"><h2>Как это ломается в production</h2><div class="card case"><h3>Ошибка вернулась с HTTP 200</h3><div class="flow"><div class="step"><strong>Симптом</strong><br>Клиент считает запрос успешным и сохраняет тело ошибки как данные.</div><div class="step"><strong>Причина</strong><br>Код записал body до <code>WriteHeader(400)</code>; Go уже выбрал 200.</div><div class="step"><strong>Защита</strong><br>Сначала headers и status, затем body; контрактные тесты статусов.</div></div></div><div class="card case"><h3>Retry создал дубликат</h3><div class="flow"><div class="step"><strong>Симптом</strong><br>Клиент повторил POST после timeout и получил неоднозначный результат.</div><div class="step"><strong>Причина</strong><br>Сеть потеряла ответ, хотя первая операция уже завершилась.</div><div class="step"><strong>Защита</strong><br>Явный duplicate error; в больших API — idempotency key.</div></div></div></section>
+<section id="quiz"><h2>Проверка знаний</h2><form class="card" id="quiz-form"><strong>Почему нельзя сначала записать body, а потом выбрать status?</strong><label><input type="radio" name="q" value="a"> JSON запрещает статусы</label><label><input type="radio" name="q" value="b"> Первая запись фиксирует неявный 200 OK</label><label><input type="radio" name="q" value="c"> Recorder не поддерживает body</label><div class="controls"><button type="submit">Проверить</button></div><p class="status" id="result"></p></form></section>
+</main></div><script src="lesson.js"></script><script>
+document.querySelector('#send').addEventListener('click',()=>{const el=document.querySelector('#wire');el.textContent='HTTP/1.1 201 Created  ·  Content-Type: application/json  ·  {"id":"daily-sync", ...}';el.className='status good'});
+document.querySelector('#quiz-form').addEventListener('submit',e=>{e.preventDefault();const ok=new FormData(e.currentTarget).get('q')==='b';const el=document.querySelector('#result');el.textContent=ok?'Верно: Write неявно вызывает WriteHeader(200).':'Вспомни, что делает первый вызов ResponseWriter.Write.';el.className=ok?'status good':'status bad'});
+</script></body></html>

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -60,7 +61,7 @@ func TestCreateRoom(t *testing.T) {
 		t.Errorf("response Participants = %v, want [alex]", got.Participants)
 	}
 
-	room, err := registry.Get("daily-sync")
+	room, err := registry.Get(context.Background(), "daily-sync")
 
 	if err != nil {
 		t.Fatalf("Get() error = %v, want nil", err)
@@ -96,7 +97,7 @@ func TestCreateRoomRejectsMalformedJSON(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
 	}
 
-	_, err := registry.Get("daily-sync")
+	_, err := registry.Get(context.Background(), "daily-sync")
 	if !errors.Is(err, rooms.ErrRoomNotFound) {
 		t.Fatalf("Get() error = %v, want ErrRoomNotFound", err)
 	}
@@ -122,7 +123,7 @@ func TestUnknownRouteReturnsNotFound(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
 
-	_, err := registry.Get("daily-sync")
+	_, err := registry.Get(context.Background(), "daily-sync")
 	if !errors.Is(err, rooms.ErrRoomNotFound) {
 		t.Fatalf("Get() error = %v, want ErrRoomNotFound", err)
 	}
@@ -171,7 +172,7 @@ func TestCreateRoomValidation(t *testing.T) {
 func TestCreateRoomRejectsDuplicate(t *testing.T) {
 	registry := rooms.NewRoomRegistry()
 
-	if err := registry.Create("daily-sync", "alex"); err != nil {
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 		t.Fatalf("setup Create() error = %v", err)
 	}
 	handler := NewHandler(registry)
@@ -192,7 +193,7 @@ func TestCreateRoomRejectsDuplicate(t *testing.T) {
 			http.StatusBadRequest,
 		)
 	}
-	room, err := registry.Get("daily-sync")
+	room, err := registry.Get(context.Background(), "daily-sync")
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
@@ -211,7 +212,7 @@ func TestGetRoom(t *testing.T) {
 	registry := rooms.NewRoomRegistry()
 	handler := NewHandler(registry)
 
-	if err := registry.Create("daily-sync", "alex"); err != nil {
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 		t.Fatalf("setup Create() error = %v", err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/rooms/daily-sync", nil)
@@ -268,7 +269,7 @@ func TestAddParticipant(t *testing.T) {
 	registry := rooms.NewRoomRegistry()
 	handler := NewHandler(registry)
 
-	if err := registry.Create("daily-sync", "alex"); err != nil {
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 		t.Fatalf("setup Create() error = %v", err)
 	}
 	body := strings.NewReader(`{"participant_id":"maria"}`)
@@ -307,7 +308,7 @@ func TestAddParticipant(t *testing.T) {
 		t.Errorf("response Participants = %v, want [alex maria]", got.Participants)
 	}
 
-	room, err := registry.Get("daily-sync")
+	room, err := registry.Get(context.Background(), "daily-sync")
 
 	if err != nil {
 		t.Fatalf("Get() error = %v, want nil", err)
@@ -359,7 +360,7 @@ func TestAddParticipantRejectsMalformedJSON(t *testing.T) {
 	registry := rooms.NewRoomRegistry()
 	handler := NewHandler(registry)
 
-	if err := registry.Create("daily-sync", "alex"); err != nil {
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 		t.Fatalf("setup Create() error = %v", err)
 	}
 	body := strings.NewReader(`{"participant_id": }`)
@@ -380,7 +381,7 @@ func TestAddParticipantRejectsMalformedJSON(t *testing.T) {
 		)
 	}
 
-	room, err := registry.Get("daily-sync")
+	room, err := registry.Get(context.Background(), "daily-sync")
 
 	if err != nil {
 		t.Fatalf("Get() error = %v, want nil", err)
@@ -415,7 +416,7 @@ func TestAddParticipantValidation(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			registry := rooms.NewRoomRegistry()
 
-			if err := registry.Create("daily-sync", "alex"); err != nil {
+			if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 				t.Fatalf("setup Create() error = %v", err)
 			}
 
@@ -439,7 +440,7 @@ func TestAddParticipantValidation(t *testing.T) {
 				)
 			}
 
-			room, err := registry.Get("daily-sync")
+			room, err := registry.Get(context.Background(), "daily-sync")
 
 			if err != nil {
 				t.Fatalf("Get() error = %v, want nil", err)
@@ -470,12 +471,12 @@ func TestAddParticipantRejectsFullRoom(t *testing.T) {
 
 	registry := rooms.NewRoomRegistry()
 
-	if err := registry.Create("daily-sync", "alex"); err != nil {
+	if err := registry.Create(context.Background(), "daily-sync", "alex"); err != nil {
 		t.Fatalf("setup Create() error = %v", err)
 	}
 
 	for _, participantID := range participantIDs {
-		if err := registry.AddParticipant("daily-sync", participantID); err != nil {
+		if err := registry.AddParticipant(context.Background(), "daily-sync", participantID); err != nil {
 			t.Fatalf(
 				"setup AddParticipant(%q) error = %v",
 				participantID,
@@ -505,7 +506,7 @@ func TestAddParticipantRejectsFullRoom(t *testing.T) {
 		)
 	}
 
-	room, err := registry.Get("daily-sync")
+	room, err := registry.Get(context.Background(), "daily-sync")
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
@@ -524,6 +525,38 @@ func TestAddParticipantRejectsFullRoom(t *testing.T) {
 		t.Fatalf(
 			"Participants = %v, must not contain maria",
 			participants,
+		)
+	}
+}
+
+func TestCreateRoomHonorsCanceledRequestContext(t *testing.T) {
+	registry := rooms.NewRoomRegistry()
+	handler := NewHandler(registry)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	body := strings.NewReader(
+		`{"id":"daily-sync","owner_id":"alex"}`,
+	)
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/rooms",
+		body,
+	)
+	req = req.WithContext(ctx)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	_, err := registry.Get(
+		context.Background(),
+		"daily-sync",
+	)
+	if !errors.Is(err, rooms.ErrRoomNotFound) {
+		t.Fatalf(
+			"Get() error = %v, want ErrRoomNotFound",
+			err,
 		)
 	}
 }

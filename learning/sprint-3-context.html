@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sprint 3 — context.Context</title>
+  <style>
+    :root { color-scheme: dark; --bg:#08101d; --panel:#101e32; --line:#29415f; --text:#edf5ff; --muted:#a6b8cd; --accent:#58ddb5; --danger:#ff7f91; }
+    * { box-sizing:border-box } body { margin:0; font:16px/1.65 system-ui,sans-serif; color:var(--text); background:radial-gradient(circle at 20% 0,#19355b,transparent 32rem),var(--bg) }
+    main { max-width:850px; margin:auto; padding:60px 24px 90px } h1 { font-size:clamp(2.4rem,7vw,4.8rem); line-height:1; letter-spacing:-.05em } h2 { margin-top:60px }
+    .lead,.muted { color:var(--muted) }.eyebrow { color:var(--accent); font-weight:800; letter-spacing:.12em }.card { margin:22px 0; padding:24px; border:1px solid var(--line); border-radius:18px; background:#101e32e8 }
+    pre { overflow:auto; padding:18px; border-radius:12px; background:#050b14; color:#dcebff } code { color:#bcd8ff }.flow { display:grid; grid-template-columns:repeat(3,1fr); gap:12px }.node { padding:16px; border:1px solid var(--line); border-radius:12px; text-align:center }.node.cancelled { border-color:var(--danger); color:var(--danger) }
+    button { padding:10px 15px; border:1px solid var(--line); border-radius:10px; color:#062018; background:var(--accent); font:inherit; font-weight:750; cursor:pointer }.secondary { color:var(--text); background:transparent }.controls { display:flex; gap:10px; flex-wrap:wrap; margin-top:18px }.status { min-height:28px; color:var(--muted) }.good { color:var(--accent) }.bad { color:var(--danger) }
+    label { display:block; margin:9px 0; padding:12px; border:1px solid var(--line); border-radius:10px } @media(max-width:650px){.flow{grid-template-columns:1fr}}
+  </style>
+</head>
+<body><main>
+  <p><a href="sprint-3-concurrency.html">← Вернуться к модулю Concurrency</a></p>
+  <div class="eyebrow">SPRINT 3 / CONTEXT</div>
+  <h1>Отмена — часть операции</h1>
+  <p class="lead"><code>context.Context</code> переносит сигнал отмены, deadline и связанные с одной операцией значения через цепочку вызовов.</p>
+
+  <section>
+    <h2>1. Что такое Context</h2>
+    <div class="card">
+      <p>Context — небольшой объект сопровождения одной операции. Его можно представить как «служебный конверт», который проходит через handler, service, registry и внешние клиенты.</p>
+      <div class="flow"><div class="node"><strong>Отмена</strong><br><code>Done()</code></div><div class="node"><strong>Срок</strong><br><code>Deadline()</code></div><div class="node"><strong>Причина</strong><br><code>Err()</code></div></div>
+      <p>Четвёртая возможность — <code>Value()</code> для request-scoped метаданных вроде trace ID. Обычные параметры функции и зависимости туда складывать не следует.</p>
+    </div>
+<pre>type Context interface {
+    Deadline() (time.Time, bool)
+    Done() &lt;-chan struct{}
+    Err() error
+    Value(key any) any
+}</pre>
+    <p>Context не запускает goroutine и не останавливает код силой. Он только переносит сигнал и информацию; функция решает, когда их проверить.</p>
+    <div class="card">
+      <h3>Context — не шина событий</h3>
+      <p>Он похож на широковещательный сигнал только в одном месте: канал <code>Done()</code> закрывается один раз и уведомляет все ожидающие функции об окончании операции.</p>
+      <div class="grid">
+        <div class="node"><strong>Context</strong><br>Одна операция; cancel/deadline; одноразовый сигнал; без бизнес-данных.</div>
+        <div class="node"><strong>Канал событий</strong><br>Много событий; полезная нагрузка; повторяющиеся send/receive.</div>
+        <div class="node"><strong>Event bus</strong><br>Много типов событий; подписчики; маршрутизация и часто доставка между компонентами.</div>
+      </div>
+<pre>// Context: операция только закончилась или ещё выполняется.
+&lt;-ctx.Done()
+
+// Канал событий: повторяющийся поток данных.
+events &lt;- ParticipantJoined{RoomID: "daily-sync", UserID: "maria"}</pre>
+      <p>Через <code>context.Value</code> не следует передавать бизнес-события, команды или обязательные параметры. Для них нужны обычные аргументы, каналы или брокер сообщений.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Что такое Background</h2>
+<pre>ctx := context.Background()</pre>
+    <p><code>Background()</code> возвращает пустой корневой context: он никогда не отменяется, не имеет deadline и не содержит значений.</p>
+    <div class="grid">
+      <div class="node"><strong>Используй</strong><br>в <code>main</code>, при запуске верхнеуровневой задачи и в тестах, когда внешнего context нет.</div>
+      <div class="node"><strong>Не используй</strong><br>в середине HTTP-цепочки вместо <code>r.Context()</code>: так потеряется отмена клиента.</div>
+      <div class="node"><strong>TODO</strong><br><code>context.TODO()</code> ведёт себя так же, но помечает место, где источник context ещё предстоит определить.</div>
+    </div>
+    <p>От корня создают дочерние contexts:</p>
+<pre>root := context.Background()
+ctx, cancel := context.WithCancel(root)
+defer cancel()</pre>
+  </section>
+
+  <section>
+    <h2>3. Базовая цепочка</h2>
+<pre>func handler(w http.ResponseWriter, r *http.Request) {
+    ctx := r.Context()
+    err := service.Do(ctx)
+}
+
+func (s *Service) Do(ctx context.Context) error {
+    // Передать ctx дальше, не создавать новый Background.
+}</pre>
+    <p>Context обычно передают первым аргументом. Он не выполняет отмену сам: код должен наблюдать <code>ctx.Done()</code> или передать context функции, которая это умеет.</p>
+  </section>
+
+  <section>
+    <h2>4. Создание отменяемого context</h2>
+<pre>ctx, cancel := context.WithCancel(context.Background())
+defer cancel()
+
+cancel()
+
+&lt;-ctx.Done()
+fmt.Println(ctx.Err()) // context canceled</pre>
+    <div class="card">
+      <div class="flow" id="context-flow"><div class="node">HTTP handler</div><div class="node">Service</div><div class="node">Registry</div></div>
+      <div class="controls"><button id="cancel">cancel()</button><button class="secondary" id="reset">Новый context</button></div>
+      <p class="status" id="message">Операция выполняется, канал Done открыт.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. Четыре основных элемента</h2>
+    <div class="card">
+      <ul>
+        <li><code>context.Background()</code> — корневой context для верхнего уровня программы или теста.</li>
+        <li><code>context.WithCancel(parent)</code> — дочерний context и функция ручной отмены.</li>
+        <li><code>ctx.Done()</code> — канал, закрывающийся при отмене.</li>
+        <li><code>ctx.Err()</code> — причина завершения: <code>context.Canceled</code> или <code>context.DeadlineExceeded</code>.</li>
+      </ul>
+    </div>
+    <p><code>cancel</code> нужно вызывать даже при нормальном завершении: он освобождает ресурсы context и сообщает дочерним операциям, что работа закончена.</p>
+  </section>
+
+  <section>
+    <h2>6. Timeout и Deadline</h2>
+    <div class="grid">
+      <div class="node"><strong>WithTimeout</strong><br>Ограничение относительно текущего момента: «не дольше 500 ms».</div>
+      <div class="node"><strong>WithDeadline</strong><br>Абсолютный момент времени: «закончить до 12:00:00».</div>
+      <div class="node"><strong>Результат</strong><br>После истечения <code>ctx.Err()</code> возвращает <code>context.DeadlineExceeded</code>.</div>
+    </div>
+<pre>ctx, cancel := context.WithTimeout(parent, 500*time.Millisecond)
+defer cancel()
+
+deadline := time.Now().Add(500 * time.Millisecond)
+ctx, cancel = context.WithDeadline(parent, deadline)
+defer cancel()</pre>
+    <p>Дочерний context не может продлить срок родителя: применяется более ранний deadline. Нулевой timeout создаёт уже истёкший context и удобен для детерминированного теста.</p>
+  </section>
+
+  <section>
+    <h2>7. Быстрая проверка</h2>
+    <form class="card" id="quiz">
+      <strong>Что делает вызов <code>cancel()</code>?</strong>
+      <label><input type="radio" name="q" value="a"> Принудительно завершает любую функцию</label>
+      <label><input type="radio" name="q" value="b"> Закрывает <code>Done()</code>; код должен заметить сигнал</label>
+      <label><input type="radio" name="q" value="c"> Удаляет context из памяти</label>
+      <div class="controls"><button type="submit">Проверить</button></div><p class="status" id="result"></p>
+    </form>
+  </section>
+
+  <section>
+    <h2>8. Best Practices</h2>
+    <div class="card"><ul>
+      <li><strong>Передавай context первым аргументом:</strong> <code>func Do(ctx context.Context, ...)</code>.</li>
+      <li><strong>Не храни context в структуре.</strong> Он относится к конкретной операции, а не ко всему сервису.</li>
+      <li><strong>Не передавай nil.</strong> Если context пока не определён, используй <code>context.TODO()</code>.</li>
+      <li><strong>Вызывай <code>cancel</code>.</strong> Обычно сразу регистрируй <code>defer cancel()</code> после успешного создания.</li>
+      <li><strong>Передавай входящий context дальше.</strong> В HTTP-коде начинай с <code>r.Context()</code>, не заменяй его на Background.</li>
+      <li><strong>Не используй Values для обычных параметров.</strong> Они подходят для request-scoped metadata вроде trace ID.</li>
+      <li><strong>Проверяй причину завершения.</strong> Различай <code>context.Canceled</code> и <code>context.DeadlineExceeded</code>.</li>
+    </ul></div>
+    <div class="card">
+      <h3>Какую ошибку возвращать</h3>
+<pre>if err := ctx.Err(); err != nil {
+    return err
+}</pre>
+      <p>Возвращай результат <code>ctx.Err()</code>, а не жёстко заданный <code>context.Canceled</code>. При ручном <code>cancel()</code> это будет <code>context.Canceled</code>, а при истечении timeout — <code>context.DeadlineExceeded</code>.</p>
+<pre>// Плохо: скрывает настоящую причину.
+if ctx.Err() != nil {
+    return context.Canceled
+}
+
+// Ещё хуже: сообщает об успехе отменённой операции.
+if ctx.Err() != nil {
+    return nil
+}</pre>
+    </div>
+  </section>
+
+  <section>
+    <h2>Практика 1: отменённый Create</h2>
+    <p>Сначала тест описывает новый контракт. Он будет красным на этапе компиляции, потому что текущий <code>Create</code> ещё не принимает context.</p>
+<pre>func TestRoomRegistryCreateHonorsCanceledContext(t *testing.T) {
+    registry := NewRoomRegistry()
+
+    ctx, cancel := context.WithCancel(context.Background())
+    cancel()
+
+    err := registry.Create(ctx, "daily-sync", "alex")
+    if !errors.Is(err, context.Canceled) {
+        t.Fatalf("Create() error = %v, want context.Canceled", err)
+    }
+
+    _, err = registry.Get("daily-sync")
+    if !errors.Is(err, ErrRoomNotFound) {
+        t.Fatalf("Get() error = %v, want ErrRoomNotFound", err)
+    }
+}</pre>
+    <div class="card"><strong>Что доказывает тест</strong><ul><li>Причина отмены возвращается вызывающему коду.</li><li>Отменённая операция не изменяет состояние registry.</li><li>Проверка context выполняется до создания комнаты.</li></ul></div>
+    <div class="card">
+      <h3>Context и ожидание mutex</h3>
+<pre>if err := ctx.Err(); err != nil {
+    return err // Не захватываем mutex для уже отменённой операции.
+}
+
+rr.mu.Lock()
+defer rr.mu.Unlock()
+
+if err := ctx.Err(); err != nil {
+    return err // Context мог отмениться, пока мы ждали mutex.
+}</pre>
+      <p><code>sync.Mutex.Lock</code> сам не принимает context и не прекращает ожидание мгновенно. Повторная проверка гарантирует, что после получения блокировки уже отменённая операция не изменит состояние.</p>
+    </div>
+    <div class="card">
+      <h3>Напоминание: <code>:=</code> и <code>=</code></h3>
+<pre>// err ещё не существует в этой области видимости — объявляем.
+err := registry.Create(ctx, "daily-sync", "alex")
+
+// err уже существует — присваиваем новое значение.
+_, err = registry.Get("daily-sync")</pre>
+      <p><code>:=</code> объявляет хотя бы одну новую переменную и присваивает значение. <code>=</code> только присваивает уже объявленным переменным.</p>
+      <p>Знак <code>_</code> — blank identifier: результат <code>Room</code> намеренно игнорируется, а ошибка сохраняется в существующую <code>err</code>.</p>
+<pre>// Так тоже допустимо: room — новая переменная,
+// поэтому короткое объявление может переиспользовать err.
+room, err := registry.Get("daily-sync")</pre>
+    </div>
+  </section>
+
+  <section>
+    <h2>Практика 2: отмена HTTP-запроса</h2>
+    <p>У настоящего server request context отменяется при отключении клиента. В unit-тесте это моделируется вручную:</p>
+<pre>ctx, cancel := context.WithCancel(context.Background())
+cancel()
+
+req := httptest.NewRequest(http.MethodPost, "/rooms", body)
+req = req.WithContext(ctx)
+
+handler.ServeHTTP(rec, req)</pre>
+    <p><code>WithContext</code> возвращает поверхностную копию request с новым context; исходный <code>req</code> он не изменяет. Поэтому результат нужно присвоить обратно или новой переменной.</p>
+    <div class="card"><strong>Цепочка сигнала</strong><p><code>req.Context()</code> → HTTP handler → <code>registry.Create(ctx, ...)</code> → <code>ctx.Err()</code> → состояние не изменяется.</p></div>
+    <p>Если клиент уже отключился, отправленный ему HTTP-status практически не наблюдаем. В этом упражнении важный контракт — отменённая операция не создаёт комнату.</p>
+  </section>
+
+  <p class="muted">Следом: красный тест отменённого создания комнаты, затем передача <code>r.Context()</code> из HTTP-слоя.</p>
+  <script>
+    let cancelled = false;
+    const nodes = [...document.querySelectorAll(".node")];
+    const message = document.querySelector("#message");
+    document.querySelector("#cancel").addEventListener("click", () => {
+      if (cancelled) return;
+      cancelled = true; nodes.forEach(node => node.classList.add("cancelled"));
+      message.textContent = "Done закрыт: все уровни получили сигнал отмены. ctx.Err() = context.Canceled"; message.className = "status bad";
+    });
+    document.querySelector("#reset").addEventListener("click", () => {
+      cancelled = false; nodes.forEach(node => node.classList.remove("cancelled"));
+      message.textContent = "Операция выполняется, канал Done открыт."; message.className = "status";
+    });
+    document.querySelector("#quiz").addEventListener("submit", event => {
+      event.preventDefault(); const ok = new FormData(event.currentTarget).get("q") === "b"; const result = document.querySelector("#result");
+      result.textContent = ok ? "Верно: отмена кооперативная, а не принудительная." : "Попробуй ещё: cancel подаёт сигнал, но не останавливает код силой."; result.className = ok ? "status good" : "status bad";
+    });
+  </script>
+</main></body></html>
